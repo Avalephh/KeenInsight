@@ -845,7 +845,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < ($__interval_ms / 1000)))",
+          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < ($__interval_ms / 1000 + 3)))",
           "range": true,
           "format": "time_series",
           "legendFormat": "{{phase}}",
