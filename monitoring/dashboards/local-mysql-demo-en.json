@@ -831,7 +831,7 @@
       "id": 17,
       "type": "timeseries",
       "title": "Target Business TPS (shared baseline: baseline → pressure + baseline → after tuning)",
-      "description": "MySQL phase TPS: 2-second samples; only a phase with a sample from the last 3 seconds is drawn, so phase colors do not cover each other.",
+      "description": "MySQL phase TPS: 2-second samples. Only the phase that still has a fresh sample is drawn, so the three colors do not cover each other; a short gap appears at phase boundaries.",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -965,7 +965,7 @@
           "sort": "none"
         }
       },
-      "maxDataPoints": 900
+      "maxDataPoints": 1800
     }
   ],
   "refresh": "2s",
@@ -983,7 +983,7 @@
     "list": []
   },
   "time": {
-    "from": "now-30m",
+    "from": "now-1h",
     "to": "now"
   },
   "timepicker": {},
