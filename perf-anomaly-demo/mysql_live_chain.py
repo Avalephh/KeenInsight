@@ -694,8 +694,12 @@ def main() -> int:
         tp_runs=[r for r in experiments if r.get('kind')=='sysinsight']
         # Experiment phase is captured with the backend snapshot, not guessed
         # later when the LLM eventually starts running.
+        shap_scenario = tp_runs[0].get('scenario_id','') if len(tp_runs)==1 else ''
+        if not shap_scenario:
+            shap_scenario = str(((case.get('anomaly', {}) or {}).get('trigger', {}) or {}).get('labels', {}).get('scenario_id', ''))
         shap_context={'workload':case.get('workload','unknown'),
-                      'phase':tp_runs[0].get('phase','unknown') if len(tp_runs)==1 else 'unknown'}
+                      'phase':tp_runs[0].get('phase','unknown') if len(tp_runs)==1 else 'unknown',
+                      'scenario_id':shap_scenario}
         shap_model_dir = os.environ.get("SYSINSIGHT_SHAP_MODEL_DIR") or str(ROOT / "models" / "sysinsight_mysql_tps")
         full_shap_analysis = explain_subprocess(perf_capture['postprocess']['counts_path'],
                                                 model_dir=shap_model_dir, context=shap_context)

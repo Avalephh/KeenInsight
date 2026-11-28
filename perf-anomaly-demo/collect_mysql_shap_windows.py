@@ -65,7 +65,7 @@ def collect(args):
         (destination / "audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     save()
-    for repeat in range(args.rounds):
+    for repeat in range(args.start_round - 1, args.start_round - 1 + args.rounds):
         ordered = scenarios[repeat % len(scenarios):] + scenarios[:repeat % len(scenarios)]
         for case in ordered:
             rowdir = destination / "round-{}-{}".format(repeat + 1, case["scenario_id"])
@@ -188,6 +188,7 @@ def collect(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--start-round", type=int, default=1)
     parser.add_argument("--output", default=str(ROOT / "results" / "mysql_shap_windows"))
     parser.add_argument("--scenarios", default="", help="comma-separated scenario IDs")
     parser.add_argument("--host", default="127.0.0.1")
@@ -200,8 +201,10 @@ def main():
     parser.add_argument("--perf-frequency", type=int, default=300)
     parser.add_argument("--timeout", type=float, default=30.0)
     args = parser.parse_args()
-    if not 1 <= args.rounds <= 4:
-        parser.error("rounds must be between 1 and 4")
+    if not 1 <= args.rounds <= 12:
+        parser.error("rounds must be between 1 and 12")
+    if args.start_round < 1:
+        parser.error("start-round must be positive")
     collect(args)
 
 

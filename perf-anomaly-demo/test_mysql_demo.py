@@ -104,11 +104,14 @@ class MySQLShapTests(unittest.TestCase):
         profiles = sorted((ROOT / "results" / "mysql_shap_windows").glob("**/anomaly_counts_tpcc.txt"))
         if not profiles:
             self.skipTest("no collected MySQL pressure profile is available")
-        result = explain(profiles[0], MYSQL_MODEL, {"workload": "tpcc", "phase": "pressure_before"})
+        result = explain(profiles[0], MYSQL_MODEL, {"workload": "tpcc", "phase": "pressure_before",
+                                                     "scenario_id": "tp_payment_hot"})
         self.assertEqual(result["status"], "completed")
         self.assertGreater(result["featureCount"], 10)
         self.assertGreater(len(result["features"]), 0)
         self.assertIn("reliability", result)
+        manifest = json.loads((MYSQL_MODEL / "manifest.json").read_text(encoding="utf-8"))
+        self.assertLess(manifest["validation"]["maePercentagePoints"], 5.0)
 
 
 if __name__ == "__main__":
