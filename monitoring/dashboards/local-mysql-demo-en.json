@@ -831,7 +831,7 @@
       "id": 17,
       "type": "timeseries",
       "title": "Target Business TPS (shared baseline: baseline → pressure + baseline → after tuning)",
-      "description": "MySQL phase TPS: 2-second samples. Only the phase that still has a fresh sample is drawn, so the three colors do not cover each other; a short gap appears at phase boundaries.",
+      "description": "MySQL phase TPS: 2-second samples; each display step keeps only a fresh phase, so colors do not cover each other.",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -845,7 +845,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < 3))",
+          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < ($__interval_ms / 1000)))",
           "range": true,
           "format": "time_series",
           "legendFormat": "{{phase}}",

@@ -451,14 +451,14 @@
       },
       "targets": [
         {
-          "expr": "sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\"}) < 3)",
+          "expr": "sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\"}) < ($__interval_ms / 1000))",
           "legendFormat": "目标业务 TPS {{phase}}",
           "refId": "A",
           "range": true,
           "interval": "2s"
         },
         {
-          "expr": "sysinsight_dream_lab_tpcc_external_tps{job=\"sysinsight_mysql_bridge\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_external_tps{job=\"sysinsight_mysql_bridge\"}) < 3)",
+          "expr": "sysinsight_dream_lab_tpcc_external_tps{job=\"sysinsight_mysql_bridge\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_external_tps{job=\"sysinsight_mysql_bridge\"}) < ($__interval_ms / 1000))",
           "legendFormat": "压力注入 TPS {{phase}}",
           "refId": "B",
           "range": true,

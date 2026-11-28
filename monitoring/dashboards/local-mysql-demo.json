@@ -831,7 +831,7 @@
       "id": 17,
       "type": "timeseries",
       "title": "目标业务 TPS（统一基线负载：基线 → 压力+基线 → 调优后）",
-      "description": "MySQL 阶段 TPS：2 秒曲线采样；阶段切换时只显示当前仍有新样本的阶段，因此三种颜色不会互相覆盖，切换处会短暂断开。",
+      "description": "MySQL 阶段 TPS：2 秒采样；每个显示步长只保留仍新鲜的阶段，因此颜色不会互相覆盖。",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -845,7 +845,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < 3))",
+          "expr": "max by (phase) (sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"} and (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job=\"sysinsight_mysql_bridge\",phase=~\"baseline|pressure_before|pressure_after\"}) < ($__interval_ms / 1000)))",
           "range": true,
           "format": "time_series",
           "legendFormat": "{{phase}}",
