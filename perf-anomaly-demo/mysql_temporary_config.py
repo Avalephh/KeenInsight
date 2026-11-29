@@ -52,6 +52,7 @@ class MySQLTemporaryConfiguration:
             "session_configuration": {},
             "skipped_configuration": {},
             "unsafe_configuration": {},
+            "whitelist": sorted(DYNAMIC_GLOBAL | SESSION_VARIABLES),
             "pre_settings": {},
             "post_settings": {},
             "restore": None,
@@ -169,7 +170,7 @@ class MySQLTemporaryConfiguration:
             elif name in DYNAMIC_GLOBAL:
                 global_settings[name] = value
             else:
-                self.state["skipped_configuration"][name] = {"value": value, "reason": "not in the MySQL live-lab whitelist"}
+                self.state["skipped_configuration"][name] = {"value": value, "reason": "not in the MySQL live-lab whitelist (audited only)"}
         self.state["global_configuration"] = dict(global_settings)
         self.state["session_configuration"] = dict(session_settings)
         self._original = self._global_snapshot(list(global_settings))

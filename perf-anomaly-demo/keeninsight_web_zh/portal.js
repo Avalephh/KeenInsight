@@ -152,7 +152,10 @@
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
     });
-    const knobs=knobEntries.map(([name,value])=>{
+    const skippedCount=Object.keys(app.skipped_configuration||{}).length;
+    const whitelist=Array.isArray(app.whitelist)?app.whitelist:[];
+    const whitelistNote=skippedCount?`<p class="ki-sample-note">候选来自原始 SysInsight 参数空间；MySQL 实验台只临时应用动态白名单参数，另有 ${skippedCount} 个动作仅审计、不修改实例。${whitelist.length?`当前白名单：${esc(whitelist.join('、'))}。`:''}</p>`:'';
+    const knobs=whitelistNote+knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reason=rationale?.reason?`<div class="knob-reason"><span class="knob-reason-label">调优原因</span>${esc(rationale.reason)}</div>`:'';
       const evidence=(rationale?.evidence||[]).length?`<details class="knob-evidence"><summary>关联证据</summary><div class="ki-row-meta">${rationale.evidence.map(x=>esc(x)).join('；')}</div></details>`:'';

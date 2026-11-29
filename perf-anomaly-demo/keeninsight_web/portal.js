@@ -154,7 +154,10 @@
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
     });
-    const knobs=knobEntries.map(([name,value])=>{
+    const skippedCount=Object.keys(app.skipped_configuration||{}).length;
+    const whitelist=Array.isArray(app.whitelist)?app.whitelist:[];
+    const whitelistNote=skippedCount?`<p class="ki-sample-note">Candidates come from the original SysInsight parameter space; the MySQL live lab only applies parameters in its dynamic whitelist. ${skippedCount} additional actions are audited but not executed.${whitelist.length?` Whitelist: ${esc(whitelist.join(', '))}.`:''}</p>`:'';
+    const knobs=whitelistNote+knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reasonText=rationale?.reason_en||rationale?.reason;
       const reason=reasonText?`<div class="knob-reason"><span class="knob-reason-label">Why this change</span>${esc(reasonText)}</div>`:'';

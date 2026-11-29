@@ -517,6 +517,13 @@ class KeenInsightPortal:
         running_stages = [stage for stage in progress.get('stages', []) if stage.get('status')=='running']
         if running_stages:
             record['diagnosis']['currentStage'] = running_stages[-1]['name']
+        application = dict(chain.get("temporary_application") or {})
+        if application and str(getattr(self.bridge.args, "dbms", "")).lower() in {"mysql", "mariadb"}:
+            try:
+                from mysql_temporary_config import DYNAMIC_GLOBAL, SESSION_VARIABLES
+                application.setdefault("whitelist", sorted(DYNAMIC_GLOBAL | SESSION_VARIABLES))
+            except Exception:
+                pass
         record.update({
                        "detailAnalysis": {
                            "triggeredRule": {"name": row.get("alert_name"), "actual": alert.get("value"),
@@ -532,7 +539,7 @@ class KeenInsightPortal:
                            "functionCodeExamples": source.get("static_parameter_evidence") or [],
                            "comparison": chain.get("comparison") or {},
                            "relatedLabRun": self.related_lab_run(row["incident_id"]),
-                           "application": chain.get("temporary_application") or {},
+                           "application": application,
                            "stages": stages,
                            "backfillGenerated": bool(backfill),
                            "tuningRationale": tuning_rationale,
