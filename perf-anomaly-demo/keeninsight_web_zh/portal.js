@@ -121,14 +121,19 @@
     }).join(''):empty('No differential sampling evidence retained.');
     const hotList=d.hotFunctions||[];
     const sourceScopeLabel=scope=>({kernel:'Linux 内核符号（不属于 MySQL 源码）',runtime:'C/C++ 运行时或标准库符号（不属于 MySQL 源码）',thread:'InnoDB 后台线程名称（不是源码函数）',generated:'生成代码符号（没有直接源码定义）',unindexed:'MySQL 源码中暂未索引到定义（可能是内联/宏/编译器生成）'}[scope]||scope||'');
-    const hot=hotList.map(f=>{
+    const hasSource=f=>Boolean(f.SourceFile||(d.functionCodeExamples||[]).some(s=>s.function===f.Function));
+    const renderHot=f=>{
       const source=(d.functionCodeExamples||[]).find(s=>s.function===f.Function);
       const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:(f.SourceScope?sourceScopeLabel(f.SourceScope):'未在固定数据库源码中定位'));
       const evidence=f.Evidence==='runtime_call_chain'?'perf 调用链':f.Evidence==='source_association'?'源码关联':'perf 差分采样';
       return `<div class="function-item ki-clickable" data-ki-function="${esc(f.Function)}" tabindex="0" role="button" aria-label="查看函数详情 ${esc(f.Function)}"><div class="function-header"><div class="function-name">${esc(f.Function)}</div><span class="ki-function-open">详情 ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">${evidence}</span></div></div></div>`;
-    }).join('');
+    };
+    const sourceHot=hotList.filter(hasSource), systemHot=hotList.filter(f=>!hasSource(f));
+    const hot=sourceHot.map(renderHot).join('');
+    const systemList=systemHot.slice(0,100).map(renderHot).join('');
+    const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>系统 / 运行时 / 内核帧（${systemHot.length}）· 无 MySQL 源码</summary><p class="ki-sample-note">这些是 perf 采样到的系统调用、C/C++ 运行时、Linux 内核或后台线程帧，不是 MySQL 源码函数；展开仅在需要时查看。</p>${systemList}</details>`:'';
     const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">该告警没有差分采样结果，以下函数由运行时 perf 调用链和源码关联生成。</p>':'';
-    const functionsHtml=hotList.length?hotNote+hot:empty(data.rawStatus==='skipped'
+    const functionsHtml=hotList.length?hotNote+hot+systemDetails:empty(data.rawStatus==='skipped'
       ?'该告警被跳过：采样窗口内没有存活的业务后端，因此没有函数证据。'
       :'该告警在函数采样前中断，没有可用的函数证据。');
     const backfillNote=d.backfillGenerated?'<p class="ki-sample-note">该告警的差分画像、SHAP 和函数分析由保留的 perf 数据事后生成；调优候选与前后对比仍以原始流程记录为准。</p>':'';
@@ -238,7 +243,8 @@
     const signature=detail.signature?`<h3>函数签名</h3><pre class="ki-code">${esc(detail.signature)}</pre>`:'';
     const numbered=String(detail.excerpt||'').split('\n').map((line,index)=>String((detail.excerptStartLine||1)+index).padStart(5,' ')+'  '+line).join('\n');
     const excerpt=numbered?`<h3>源码片段</h3><pre class="ki-code">${esc(numbered)}</pre>`:'';
-    showModal(name, `<div class="ki-function-detail">${summary}<h3>${descriptionTitle}</h3>${description}${signature}${relatedExamples}${relatedChains}${excerpt}</div>`);
+    const sourceNotice=!detail.file&&detail.sourceScope?`<p class="ki-sample-note">${esc(detail.locationNote||sourceScopeLabel(detail.sourceScope))}</p>`:'';
+    showModal(name, `<div class="ki-function-detail">${summary}${sourceNotice}<h3>${descriptionTitle}</h3>${description}${signature}${relatedExamples}${relatedChains}${excerpt}</div>`);
   }
 
   function overview(data) {

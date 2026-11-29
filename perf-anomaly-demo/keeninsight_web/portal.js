@@ -123,14 +123,19 @@
     }).join(''):empty('No differential sampling evidence retained.');
     const hotList=d.hotFunctions||[];
     const sourceScopeLabel=scope=>({kernel:'Linux kernel symbol (not part of MySQL source)',runtime:'C/C++ runtime or standard library symbol (not part of MySQL source)',thread:'InnoDB background thread name (not a source function)',generated:'Generated-code symbol (no direct source definition)',unindexed:'No indexed MySQL source definition (inline/macro/compiler-generated)'}[scope]||scope||'');
-    const hot=hotList.map(f=>{
+    const hasSource=f=>Boolean(f.SourceFile||(d.functionCodeExamples||[]).some(s=>s.function===f.Function));
+    const renderHot=f=>{
       const source=(d.functionCodeExamples||[]).find(s=>s.function===f.Function);
       const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:(f.SourceScope?sourceScopeLabel(f.SourceScope):'Not located in the pinned database source tree'));
       const evidence=f.Evidence==='runtime_call_chain'?'perf call chain':f.Evidence==='source_association'?'source association':'perf differential sampling';
       return `<div class="function-item ki-clickable" data-ki-function="${esc(f.Function)}" tabindex="0" role="button" aria-label="View function details ${esc(f.Function)}"><div class="function-header"><div class="function-name">${esc(f.Function)}</div><span class="ki-function-open">Details ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">${evidence}</span></div></div></div>`;
-    }).join('');
+    };
+    const sourceHot=hotList.filter(hasSource), systemHot=hotList.filter(f=>!hasSource(f));
+    const hot=sourceHot.map(renderHot).join('');
+    const systemList=systemHot.slice(0,100).map(renderHot).join('');
+    const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>System / runtime / kernel frames (${systemHot.length}) · no MySQL source</summary><p class="ki-sample-note">These are perf-sampled syscalls, C/C++ runtime, Linux kernel, or background-thread frames, not MySQL source functions. Expand only when needed.</p>${systemList}</details>`:'';
     const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">No differential profiling result was retained; these functions come from runtime perf call chains and source associations.</p>':'';
-    const functionsHtml=hotList.length?hotNote+hot:empty(data.rawStatus==='skipped'
+    const functionsHtml=hotList.length?hotNote+hot+systemDetails:empty(data.rawStatus==='skipped'
       ?'This alert was skipped because no active workload backend existed in the sampling window; no function evidence is available.'
       :'This alert stopped before function sampling; no function evidence is available.');
     const backfillNote=d.backfillGenerated?'<p class="ki-sample-note">Differential profiling, SHAP and function analysis were generated post hoc from retained perf data; candidate and before/after tuning records remain as originally captured.</p>':'';
@@ -242,7 +247,8 @@
     const signature=detail.signature?`<h3>Signature</h3><pre class="ki-code">${esc(detail.signature)}</pre>`:'';
     const numbered=String(detail.excerpt||'').split('\n').map((line,index)=>String((detail.excerptStartLine||1)+index).padStart(5,' ')+'  '+line).join('\n');
     const excerpt=numbered?`<h3>Source excerpt</h3><pre class="ki-code">${esc(numbered)}</pre>`:'';
-    showModal(name, `<div class="ki-function-detail">${summary}<h3>${descriptionTitle}</h3>${description}${signature}${relatedExamples}${relatedChains}${excerpt}</div>`);
+    const sourceNotice=!detail.file&&detail.sourceScope?`<p class="ki-sample-note">${esc(detail.locationNoteEn||detail.locationNote||sourceScopeLabel(detail.sourceScope))}</p>`:'';
+    showModal(name, `<div class="ki-function-detail">${summary}${sourceNotice}<h3>${descriptionTitle}</h3>${description}${signature}${relatedExamples}${relatedChains}${excerpt}</div>`);
   }
 
   function overview(data) {
