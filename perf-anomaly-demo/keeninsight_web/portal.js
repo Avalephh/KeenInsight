@@ -151,18 +151,16 @@
     const settingUnit=v=>v&&typeof v==='object'?(v.unit||''):'';
     const rationaleByParam=new Map(((d.tuningRationale||{}).actions||[]).map(a=>[String(a.parameter),a]));
     const knobEntries=Object.entries(app.requested_configuration||d.knobs?.selected_candidate?.configuration||{}).filter(([name,value])=>{
+      if(app.skipped_configuration?.[name])return false;
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
     });
-    const skippedCount=Object.keys(app.skipped_configuration||{}).length;
-    const whitelist=Array.isArray(app.whitelist)?app.whitelist:[];
-    const whitelistNote=skippedCount?`<p class="ki-sample-note">Candidates come from the original SysInsight parameter space; the MySQL live lab only applies parameters in its dynamic whitelist. ${skippedCount} additional actions are audited but not executed.${whitelist.length?` Whitelist: ${esc(whitelist.join(', '))}.`:''}</p>`:'';
-    const knobs=whitelistNote+knobEntries.map(([name,value])=>{
+    const knobs=knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reasonText=rationale?.reason_en||rationale?.reason;
       const reason=reasonText?`<div class="knob-reason"><span class="knob-reason-label">Why this change</span>${esc(reasonText)}</div>`:'';
       const evidence=(rationale?.evidence||[]).length?`<details class="knob-evidence"><summary>Related evidence</summary><div class="ki-row-meta">${rationale.evidence.map(x=>esc(x)).join('; ')}</div></details>`:'';
-      return `<div class="knob-item"><div class="knob-name">${esc(name)}<div class="ki-row-meta">${esc(skipped?'Not applied: '+skipped.reason:app.status||'Candidate only')}</div></div><div class="knob-value"><span class="knob-current">${shown(settingValue(setting))}</span><span class="knob-arrow">→</span><span class="knob-recommended">${shown(value)} ${esc(settingUnit(setting))}</span></div>${reason}${evidence}</div>`;
+      return `<div class="knob-item"><div class="knob-name">${esc(name)}<div class="ki-row-meta">${esc(app.status||'Candidate only')}</div></div><div class="knob-value"><span class="knob-current">${shown(settingValue(setting))}</span><span class="knob-arrow">→</span><span class="knob-recommended">${shown(value)} ${esc(settingUnit(setting))}</span></div>${reason}${evidence}</div>`;
     }).join('')||empty(interrupted?'This alert stopped before candidate generation; no candidate parameters are available.':'No parameter changes were found.');
     const s=d.shapAnalysis;
     let shap=empty('No SHAP evidence');

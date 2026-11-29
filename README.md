@@ -95,7 +95,7 @@ MySQL 侧使用本机 `mysql.service`、数据库 `keeninsight_tpcc`，由 `keen
 
 MySQL 实验台复用与 PG 相同的六个 TPCC 焦点场景（Payment、Stock Level 热点/突发、五类交易混合、redo/checkpoint、Order Status），但交易由 MySQL 原生 SQL 和后台 worker 实现；每个事务都 rollback，不改变导入数据。实验仍按“基线 → 压力下自动调优前 → 临时应用候选 → 调优后 → 恢复原配置”记录同一套 `comparison` 字段，因此门户、告警详情、中文/英文页面和 Grafana 实验看板的读取逻辑完全一致。
 
-MySQL 真实告警链包含：Prometheus 告警 → 对 mysqld 的 `perf record` → 原始 SysInsight MySQL 函数匹配 → MySQL `performance_schema`/源码证据 → LLM 候选生成 → 动态变量白名单校验 → `SET GLOBAL`/session 临时应用 → read-only replay 复测 → 恢复 → 根因解释和中英文调优原因。动态变量在恢复阶段逐项还原；buffer pool 扩缩容会等待 MySQL 异步 resize 完成并记录状态。
+MySQL 真实告警链包含：Prometheus 告警 → 对 mysqld 的 `perf record` → 原始 SysInsight MySQL 函数匹配 → MySQL `performance_schema`/源码证据 → LLM 候选生成（提示词和候选输出都限制在动态白名单内）→ `SET GLOBAL`/session 临时应用 → read-only replay 复测 → 恢复 → 根因解释和中英文调优原因。动态变量在恢复阶段逐项还原；buffer pool 扩缩容会等待 MySQL 异步 resize 完成并记录状态。
 
 MySQL 的函数分析源码位置和源码证据来自 MySQL 8.0 源码树（默认 `/root/mysql-src/src`，可用 `MYSQL_SOURCE_ROOT` 覆盖）。函数详情不依赖在线 LLM：MySQL 源码注释和缺失说明会预先整理到本地描述缓存，未预生成的条目直接显示源码，不会阻塞页面。安装 `universal-ctags` 后，索引会补齐 namespace/class/template 方法；系统库、Linux 内核和 InnoDB 后台线程名会显示为对应的系统/线程来源，不再误报成“MySQL 源码未定位”。MySQL SHAP 模型用真实采集的、与 perf 窗口对齐的控制 TPS 保留率样本训练，且只保留 MySQL 源码/函数特征；模型和训练凭证在 `perf-anomaly-demo/models/sysinsight_mysql_tps/`。当前模型按六个固定演示场景校准，留出轮次验证 MAE 约 3.2 个百分点。未知场景或明显超出特征范围的输入仍会标记低置信度，不把 SHAP 当作因果证明。
 

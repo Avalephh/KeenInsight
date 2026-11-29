@@ -11,6 +11,8 @@ from function_locations import (canonical_symbol, describe_function, load_index,
                                 missing_symbol_scope, source_root)
 from keeninsight_portal import KeenInsightPortal
 from mysql_lab_controller import MySQLLabController
+from mysql_temporary_config import live_whitelist
+from sysinsight_original_llm import restrict_promptlib_to_knobs
 from sysinsight_shap import MYSQL_MODEL, explain, read_rates
 from sysinsight_prometheus import default_queries, mysql_queries
 
@@ -44,6 +46,35 @@ class MySQLLabConfigTests(unittest.TestCase):
 
 
 @unittest.skipUnless(source_root(dbms="mysql"), "MySQL source tree is not installed")
+class MySQLWhitelistTests(unittest.TestCase):
+    def test_llm_whitelist_contains_only_dynamic_lab_parameters(self):
+        whitelist = live_whitelist()
+        self.assertIn("innodb_buffer_pool_size", whitelist)
+        self.assertIn("max_connections", whitelist)
+        self.assertNotIn("innodb_log_file_size", whitelist)
+
+    def test_prompt_knob_lists_are_filtered_to_whitelist(self):
+        class Prompt:
+            hyperparameters = ["innodb_buffer_pool_size", "innodb_log_file_size"]
+            store_updateKnobs = [
+                {"knob_name": "innodb_buffer_pool_size"},
+                {"knob_name": "innodb_log_file_size"},
+            ]
+            store_csv_func_to_knob = {}
+            replacements = {"variable": ["innodb_buffer_pool_size", "innodb_log_file_size"],
+                            "uKnobs": [{"knob_name": "innodb_buffer_pool_size"},
+                                       {"knob_name": "innodb_log_file_size"}],
+                            "dataflow": [], "searchRule": [], "rulebase": []}
+            config = {"innodb_buffer_pool_size": 1, "innodb_log_file_size": 1}
+        prompt = Prompt()
+        restrict_promptlib_to_knobs(prompt, {"innodb_buffer_pool_size"})
+        self.assertEqual(prompt.hyperparameters, ["innodb_buffer_pool_size"])
+        self.assertEqual(prompt.replacements["variable"], ["innodb_buffer_pool_size"])
+        self.assertEqual([row["knob_name"] for row in prompt.replacements["uKnobs"]], ["innodb_buffer_pool_size"])
+        self.assertEqual(prompt.store_updateKnobs, [{"knob_name": "innodb_buffer_pool_size"}])
+        self.assertEqual(prompt.config, {"innodb_buffer_pool_size": 1})
+
+
 class MySQLFunctionLocationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -166,6 +166,12 @@ def _source_environment() -> Dict[str, str]:
             if (candidate / "sql").is_dir() and (candidate / "storage").is_dir():
                 env["MYSQL_SOURCE_ROOT"] = str(candidate)
                 break
+    if not env.get("SYSINSIGHT_LIVE_KNOB_WHITELIST"):
+        try:
+            from mysql_temporary_config import live_whitelist
+            env["SYSINSIGHT_LIVE_KNOB_WHITELIST"] = ",".join(live_whitelist())
+        except Exception:
+            pass
     return env
 
 
@@ -551,8 +557,16 @@ def _candidate_and_validation(api: Mapping[str, Any], args: argparse.Namespace, 
         return normalized
 
     candidates = candidate_configurations(api, max_candidates=64)
+    try:
+        from mysql_temporary_config import live_whitelist
+        allowed = set(live_whitelist())
+    except Exception:
+        allowed = set()
     for candidate in candidates:
-        candidate["configuration"] = normalize_mysql_configuration(candidate.get("configuration", {}))
+        configuration = normalize_mysql_configuration(candidate.get("configuration", {}))
+        if allowed:
+            configuration = {name: value for name, value in configuration.items() if name in allowed}
+        candidate["configuration"] = configuration
     records: List[Dict[str, Any]] = []
     for candidate in candidates:
         structural = validate_candidate(candidate.get("configuration", {}), constraints)

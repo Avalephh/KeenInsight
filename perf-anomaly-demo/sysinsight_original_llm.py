@@ -28,6 +28,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -313,6 +314,46 @@ def live_workload_template(template: str, case_result: Dict[str, Any]) -> str:
     return template.replace(legacy, 'Live workload context (measured snapshot / declared experiment configuration):\n'+json.dumps(context,ensure_ascii=False,default=str))
 
 
+def restrict_promptlib_to_knobs(promptlib: Any, allowed: set) -> None:
+    """Remove non-whitelisted knobs after the source matcher has run."""
+
+    if not allowed:
+        return
+    if isinstance(getattr(promptlib, "hyperparameters", None), list):
+        promptlib.hyperparameters = [
+            name for name in promptlib.hyperparameters if str(name) in allowed
+        ]
+    for attribute in ("store_updateKnobs", "store_csv_func_to_knob"):
+        value = getattr(promptlib, attribute, None)
+        if isinstance(value, list):
+            setattr(promptlib, attribute, [
+                item for item in value
+                if not isinstance(item, dict) or str(item.get("knob_name") or item.get("parameter") or "") in allowed
+            ])
+        elif isinstance(value, dict):
+            setattr(promptlib, attribute, {
+                key: row for key, row in value.items()
+                if not isinstance(row, dict) or str(row.get("knob_name") or row.get("parameter") or "") in allowed
+            })
+    replacements = getattr(promptlib, "replacements", None)
+    if not isinstance(replacements, dict):
+        return
+
+    def keep(item):
+        if isinstance(item, str):
+            return item in allowed
+        if not isinstance(item, dict):
+            return True
+        name = item.get("knob_name") or item.get("parameter") or item.get("variable")
+        return name is None or str(name) in allowed
+
+    for key in ("variable", "uKnobs", "dataflow", "searchRule", "rulebase"):
+        if isinstance(replacements.get(key), list):
+            replacements[key] = [item for item in replacements[key] if keep(item)]
+    if isinstance(getattr(promptlib, "config", None), dict):
+        promptlib.config = {name: value for name, value in promptlib.config.items() if name in allowed}
+
+
 def original_context(
     case_result: Dict[str, Any], case_file: Path, profile: DatabaseProfile,
     sysinsight_input: Optional[Dict[str, Any]] = None,
@@ -326,6 +367,17 @@ def original_context(
     constraints = profile.constraints()
     defaults = profile.defaults()
     initial_config = profile.initial_config()
+    allowed_knobs = {
+        value.strip() for value in os.environ.get("SYSINSIGHT_LIVE_KNOB_WHITELIST", "").split(",")
+        if value.strip()
+    }
+    if profile.dbms == "mysql" and allowed_knobs:
+        # The live lab only applies a conservative dynamic-variable allowlist.
+        # Restrict the prompt's parameter space here, not after the model has
+        # already spent tokens proposing unsafe or non-restorable knobs.
+        constraints = {name: value for name, value in constraints.items() if name in allowed_knobs}
+        defaults = {name: value for name, value in defaults.items() if name in allowed_knobs}
+        initial_config = {name: value for name, value in initial_config.items() if name in allowed_knobs}
     with (SOURCE_ROOT / "db_configurations/task/dbtune.json").open(encoding="utf-8") as handle:
         task_context = json.load(handle)
 
@@ -334,6 +386,23 @@ def original_context(
     task_context["task"] = ""
     task_context["lower_is_better"] = False
     profile_context = profile.task_fragment()
+    if profile.dbms == "mysql" and allowed_knobs:
+        target_path = profile.path("target_knobs", required=False)
+        if target_path is not None and Path(target_path).is_file():
+            try:
+                target_data = json.loads(Path(target_path).read_text(encoding="utf-8"))
+                filtered_target = {name: value for name, value in target_data.items()
+                                   if name in allowed_knobs}
+                handle = tempfile.NamedTemporaryFile(
+                    mode="w", prefix="mysql-whitelist-", suffix=".json", delete=False,
+                    encoding="utf-8")
+                json.dump(filtered_target, handle, ensure_ascii=False)
+                handle.close()
+                profile_context["target_knob_file"] = handle.name
+                profile_context.setdefault("profile_files", {})["target_knobs"] = handle.name
+                task_context["target_knob_file"] = handle.name
+            except (OSError, ValueError, TypeError):
+                pass
     task_context["sysinsight_profile"] = profile_context
     task_context.update(profile_context)
     task_context["dbms"] = profile.dbms
@@ -341,7 +410,17 @@ def original_context(
     task_context["prompt_metric"] = "transaction per second"
     task_context["hyperparameter_constraints"] = constraints
     task_context["hyperparameter_default"] = defaults
+    if profile.dbms == "mysql" and allowed_knobs:
+        task_context["live_lab_knob_whitelist"] = sorted(allowed_knobs)
     compact_observation = compact_sysinsight_observation(sysinsight_input) if sysinsight_input else None
+    if compact_observation and profile.dbms == "mysql" and allowed_knobs:
+        compact_observation = dict(compact_observation)
+        function_anomalies = dict(compact_observation.get("function_anomalies") or {})
+        function_anomalies["matched_knobs"] = [
+            row for row in function_anomalies.get("matched_knobs", []) or []
+            if not isinstance(row, dict) or str(row.get("knob_name") or "") in allowed_knobs
+        ]
+        compact_observation["function_anomalies"] = function_anomalies
     if compact_observation:
         task_context["sysinsight_observation"] = compact_observation
 
@@ -363,6 +442,12 @@ def original_context(
 
     promptlib = ParameterLibrary(task_context)
     promptlib.question_template = live_workload_template(promptlib.question_template, case_result)
+    if profile.dbms == "mysql" and allowed_knobs:
+        promptlib.question_template += (
+            "\n\nMySQL live-lab hard constraint: propose only these dynamic parameters: "
+            + ", ".join(sorted(allowed_knobs))
+            + ". Do not include any other parameter; candidates outside this list are rejected before apply."
+        )
     if case_result.get('mode') == 'live_alert':
         task_context['source_compatibility_workload'] = task_context['workload']
         task_context['workload'] = str(case_result.get('workload') or 'unknown')
@@ -383,6 +468,16 @@ def original_context(
             case_file,
             profile_summary(profile),
         )
+    if profile.dbms == "mysql" and allowed_knobs and isinstance(source_evidence, dict):
+        source_evidence = dict(source_evidence)
+        source_evidence["static_parameter_evidence"] = [
+            row for row in source_evidence.get("static_parameter_evidence", []) or []
+            if not isinstance(row, dict) or str(row.get("knob_name") or "") in allowed_knobs
+        ]
+        source_evidence["matched_knob_count"] = len({
+            str(row.get("knob_name")) for row in source_evidence["static_parameter_evidence"]
+            if isinstance(row, dict) and row.get("knob_name")
+        })
     task_context["sysinsight_source_evidence"] = {
         "status": source_evidence.get("status"),
         "runtime_call_chain_count": len(source_evidence.get("runtime_call_chains", [])),
@@ -395,6 +490,10 @@ def original_context(
     if shap_analysis.get('status') == 'completed':
         from sysinsight_shap import llm_evidence
         shap_context = llm_evidence(shap_analysis)
+        if profile.dbms == "mysql" and allowed_knobs and isinstance(shap_context, dict):
+            for feature in shap_context.get("features", []) or []:
+                if isinstance(feature, dict) and isinstance(feature.get("parameters"), list):
+                    feature["parameters"] = [name for name in feature["parameters"] if name in allowed_knobs]
         task_context['shap_model_version'] = shap_analysis.get('modelVersion')
         task_context['shap_advisory_status'] = shap_context.get('status','included_experimental')
         promptlib.question_template += (
@@ -588,6 +687,12 @@ def main() -> int:
                 # function excerpts instead of File-not-found diagnostics.
                 extract_knob.extract_code_for_knob_from_json = postgres_source_code_extractor
             promptlib.update()
+            allowed = {
+                value.strip() for value in os.environ.get("SYSINSIGHT_LIVE_KNOB_WHITELIST", "").split(",")
+                if value.strip()
+            }
+            if profile.dbms == "mysql" and allowed:
+                restrict_promptlib_to_knobs(promptlib, allowed)
             prompt_text_escaped = promptlib.get_prompt()
         prompt_text = prompt_text_escaped.replace("<hzt<", "{").replace(">hzt>", "}")
 

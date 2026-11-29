@@ -35,6 +35,11 @@ SESSION_VARIABLES = frozenset({
 })
 
 
+def live_whitelist():
+    """Return the complete set of parameters allowed by the live lab."""
+    return sorted(DYNAMIC_GLOBAL | SESSION_VARIABLES)
+
+
 class MySQLTemporaryConfiguration:
     def __init__(self, host: str, port: int, user: str, password: str,
                  database: str, config: Mapping[str, Any], label: str = "mysql-lab") -> None:

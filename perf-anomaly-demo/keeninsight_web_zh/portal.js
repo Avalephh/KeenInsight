@@ -149,17 +149,15 @@
     const settingUnit=v=>v&&typeof v==='object'?(v.unit||''):'';
     const rationaleByParam=new Map(((d.tuningRationale||{}).actions||[]).map(a=>[String(a.parameter),a]));
     const knobEntries=Object.entries(app.requested_configuration||d.knobs?.selected_candidate?.configuration||{}).filter(([name,value])=>{
+      if(app.skipped_configuration?.[name])return false;
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
     });
-    const skippedCount=Object.keys(app.skipped_configuration||{}).length;
-    const whitelist=Array.isArray(app.whitelist)?app.whitelist:[];
-    const whitelistNote=skippedCount?`<p class="ki-sample-note">候选来自原始 SysInsight 参数空间；MySQL 实验台只临时应用动态白名单参数，另有 ${skippedCount} 个动作仅审计、不修改实例。${whitelist.length?`当前白名单：${esc(whitelist.join('、'))}。`:''}</p>`:'';
-    const knobs=whitelistNote+knobEntries.map(([name,value])=>{
+    const knobs=knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reason=rationale?.reason?`<div class="knob-reason"><span class="knob-reason-label">调优原因</span>${esc(rationale.reason)}</div>`:'';
       const evidence=(rationale?.evidence||[]).length?`<details class="knob-evidence"><summary>关联证据</summary><div class="ki-row-meta">${rationale.evidence.map(x=>esc(x)).join('；')}</div></details>`:'';
-      return `<div class="knob-item"><div class="knob-name">${esc(name)}<div class="ki-row-meta">${esc(skipped?'Not applied: '+skipped.reason:app.status||'Candidate only')}</div></div><div class="knob-value"><span class="knob-current">${shown(settingValue(setting))}</span><span class="knob-arrow">→</span><span class="knob-recommended">${shown(value)} ${esc(settingUnit(setting))}</span></div>${reason}${evidence}</div>`;
+      return `<div class="knob-item"><div class="knob-name">${esc(name)}<div class="ki-row-meta">${esc(app.status||'Candidate only')}</div></div><div class="knob-value"><span class="knob-current">${shown(settingValue(setting))}</span><span class="knob-arrow">→</span><span class="knob-recommended">${shown(value)} ${esc(settingUnit(setting))}</span></div>${reason}${evidence}</div>`;
     }).join('')||empty(interrupted?'该告警在调优候选生成前中断，未产生可用的候选参数。':'本次没有实际参数变化。');
     const s=d.shapAnalysis;
     let shap=empty('暂无 SHAP 证据');
