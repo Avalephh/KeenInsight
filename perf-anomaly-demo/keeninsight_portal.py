@@ -308,6 +308,25 @@ class KeenInsightPortal:
             result.append(row)
         return result
 
+    def _mysql_only_functions(self, values):
+        """Keep only symbols that are plausibly MySQL source functions."""
+
+        if str(getattr(self.bridge.args, "dbms", "postgresql")).lower() not in {"mysql", "mariadb"}:
+            return list(values or []), 0
+        index = self._function_location_index()
+        if not index:
+            return list(values or []), 0
+        kept = []
+        excluded = 0
+        for item in values or []:
+            name = item.get("Function") if isinstance(item, dict) else str(item)
+            location, _ = location_for_symbol(index, name) if isinstance(name, str) else (None, None)
+            if location or missing_symbol_scope(name) not in {"kernel", "runtime", "thread", "generated"}:
+                kept.append(item)
+            else:
+                excluded += 1
+        return kept, excluded
+
     def function_details(self, name):
         name = str(name or "").strip()
         if not name or len(name) > 200:
@@ -420,8 +439,10 @@ class KeenInsightPortal:
             detection = load_json(Path(row.get("directory") or ROOT)
                                   / "anomaly" / "sysinsight_source_detection_result.json", {}) or {}
         detection = detection or backfill.get("source_detection") or {}
-        shap_analysis = (chain.get('shap_analysis') or detection.get('shap')
-                         or evidence.get('shap_analysis') or backfill.get('shap_analysis') or None)
+        # Prefer the standalone fixed-name artifact; it is the authoritative
+        # SHAP record and can be regenerated when the model is retrained.
+        shap_analysis = (evidence.get('shap_analysis') or chain.get('shap_analysis')
+                         or detection.get('shap') or backfill.get('shap_analysis') or None)
         function_anomalies = inputs.get('function_anomalies') or {}
         compare = detection.get('source_compare') or {}
         if not (compare.get('key_functions') or []):
@@ -433,10 +454,20 @@ class KeenInsightPortal:
                     'key_functions': fallback_functions,
                 }
         match = detection.get('source_match') or {}
-        hot_functions = compare.get('key_functions') or []
+        raw_key_functions = compare.get('key_functions') or []
+        filtered_key_functions, excluded_functions = self._mysql_only_functions(raw_key_functions)
+        if raw_key_functions:
+            compare = dict(compare)
+            compare['key_functions'] = filtered_key_functions
+            compare['key_function_count'] = len(filtered_key_functions)
+            compare['excluded_non_mysql_functions'] = excluded_functions
+            compare['source_filter'] = 'MySQL source/function symbols only'
+        hot_functions = filtered_key_functions
         derived_hot_functions = False
         if not hot_functions:
             hot_functions = hot_functions_from_source(source)
+            if hot_functions:
+                hot_functions, _ = self._mysql_only_functions(hot_functions)
             derived_hot_functions = bool(hot_functions)
         hot_function_count = compare.get('key_function_count')
         if not hot_function_count and derived_hot_functions:

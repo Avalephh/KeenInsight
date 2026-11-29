@@ -291,6 +291,33 @@ def _numeric_delta(first: Mapping[str, Any], last: Mapping[str, Any], key: str) 
     return None
 
 
+def _mysql_only_function_rows(values, profile):
+    """Filter differential rows to MySQL source/function symbols."""
+
+    dbms = str(profile.get("name", "postgresql/12")).split("/", 1)[0].lower()
+    if dbms not in {"mysql", "mariadb"} or not isinstance(values, list):
+        return list(values or []), 0
+    try:
+        from function_locations import (load_index, location_for_symbol,
+                                        missing_symbol_scope, source_root)
+        root = source_root(dbms="mysql")
+        index = load_index(root, dbms="mysql") if root else {}
+    except Exception:
+        index = {}
+    if not index:
+        return list(values), 0
+    kept = []
+    excluded = 0
+    for item in values:
+        name = item.get("Function") if isinstance(item, dict) else str(item)
+        location, _ = location_for_symbol(index, name) if isinstance(name, str) else (None, None)
+        if location or missing_symbol_scope(name) not in {"kernel", "runtime", "thread", "generated"}:
+            kept.append(item)
+        else:
+            excluded += 1
+    return kept, excluded
+
+
 def build_sysinsight_input(
     case_result: Mapping[str, Any],
     prometheus: Mapping[str, Any],
@@ -342,6 +369,15 @@ def build_sysinsight_input(
         source_detection = anomaly.get("sysinsight_source_detection", {})
     source_compare = source_detection.get("source_compare", {}) if isinstance(source_detection, dict) else {}
     source_match = source_detection.get("source_match", {}) if isinstance(source_detection, dict) else {}
+    if isinstance(source_compare, dict):
+        raw_functions = source_compare.get("key_functions") or []
+        filtered_functions, excluded_functions = _mysql_only_function_rows(raw_functions, profile)
+        if raw_functions:
+            source_compare = dict(source_compare)
+            source_compare["key_functions"] = filtered_functions
+            source_compare["key_function_count"] = len(filtered_functions)
+            source_compare["excluded_non_mysql_functions"] = excluded_functions
+            source_compare["source_filter"] = "MySQL source/function symbols only"
     source_evidence = build_source_evidence(case_result, case_path, profile)
     anomaly_deltas = {
         key: _numeric_delta(first, last, key)

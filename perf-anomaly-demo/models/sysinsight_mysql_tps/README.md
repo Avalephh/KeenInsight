@@ -12,6 +12,8 @@ during the pressure phase.
 - Calibration: the six demo scenarios have different retention levels. Their
   measured baseline means are fitted on training folds and the model explains
   the residual variation from the perf profile.
+- Features: only MySQL source/function symbols; kernel, runtime, generated, and
+  background-thread frames are excluded.
 - Method: `ExtraTreesRegressor` plus `shap.TreeExplainer` with
   `tree_path_dependent` background counts.
 - Validation: held-out collection rounds, with scenario baselines fitted only

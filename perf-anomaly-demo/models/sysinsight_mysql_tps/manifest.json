@@ -1,9 +1,9 @@
 {
   "schemaVersion": "keeninsight.shap.v1",
-  "modelVersion": "mysql80-foreground-tps-7f9171abd45ea0db",
+  "modelVersion": "mysql80-foreground-tps-74c63e8fd1651cd4",
   "modelType": "ExtraTreesRegressor + scenario-calibrated residual",
   "dbms": "mysql",
-  "createdAt": "2026-11-28T23:36:34.430881+00:00",
+  "createdAt": "2026-11-29T12:47:29.069468+00:00",
   "target": "foreground pressure TPS / foreground normal baseline TPS",
   "outputUnit": "TPS retention ratio",
   "featureUnit": "original inclusive perf sample-rate units, not CPU utilization percent",
@@ -497,10 +497,6 @@
     "do_command",
     "do_create_native_table_for_pfs",
     "do_drop_native_table_for_pfs",
-    "fclose",
-    "fdatasync",
-    "feof",
-    "fflush",
     "fil_check_missing_tablespaces",
     "fil_encryption_rotate",
     "fil_ibd_open",
@@ -518,8 +514,6 @@
     "fix_table_cache_size",
     "flush_error_log_messages",
     "flush_tables_with_read_lock",
-    "fprintf",
-    "fputs",
     "free_all_read_locks",
     "fsp_flags_init",
     "fsp_flags_set_sdi",
@@ -887,42 +881,9 @@
     "srv_undo_tablespaces_mark_construction_done",
     "srv_undo_tablespaces_upgrade",
     "srv_wake_purge_thread_if_not_active",
-    "std::_Rb_tree_iterator",
-    "std::__atomic_base",
-    "std::__cxx11::basic_ostringstream",
-    "std::__cxx11::basic_regex",
-    "std::__cxx11::basic_string",
-    "std::__cxx11::list",
-    "std::__cxx11::to_string",
-    "std::allocator",
-    "std::atomic",
-    "std::basic_ostream",
-    "std::chrono::_V2::steady_clock::now",
-    "std::chrono::_V2::system_clock::now",
-    "std::chrono::duration",
-    "std::chrono::time_point",
-    "std::common_type",
-    "std::function",
-    "std::map",
-    "std::mutex::mutex",
-    "std::numeric_limits",
-    "std::operator",
-    "std::ostream::operator",
-    "std::pair",
-    "std::priority_queue",
-    "std::reference_wrapper",
-    "std::thread",
-    "std::thread::",
-    "std::thread::join",
-    "std::thread::thread",
-    "std::underlying_type",
-    "std::unique_ptr",
-    "std::vector",
     "strcat",
-    "strcmp",
     "strcpy",
     "strerror",
-    "strlen",
     "strmake",
     "sync_arr_wake_threads_if_sema_free",
     "sync_array_close",
@@ -2690,20 +2651,6 @@
     "do_drop_native_table_for_pfs": [
       "lock_wait_timeout"
     ],
-    "fclose": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size"
-    ],
-    "fdatasync": [
-      "innodb_use_fdatasync"
-    ],
-    "feof": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size"
-    ],
-    "fflush": [
-      "innodb_buffer_pool_size"
-    ],
     "fil_check_missing_tablespaces": [
       "innodb_buffer_pool_size"
     ],
@@ -2762,13 +2709,6 @@
     ],
     "flush_tables_with_read_lock": [
       "lock_wait_timeout"
-    ],
-    "fprintf": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size"
-    ],
-    "fputs": [
-      "innodb_buffer_pool_instances"
     ],
     "free_all_read_locks": [
       "max_write_lock_count"
@@ -4143,153 +4083,7 @@
     "srv_wake_purge_thread_if_not_active": [
       "innodb_purge_batch_size"
     ],
-    "std::_Rb_tree_iterator": [
-      "max_relay_log_size"
-    ],
-    "std::__atomic_base": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_log_buffer_size",
-      "innodb_random_read_ahead",
-      "innodb_read_ahead_threshold",
-      "innodb_rollback_segments"
-    ],
-    "std::__cxx11::basic_ostringstream": [
-      "innodb_buffer_pool_size"
-    ],
-    "std::__cxx11::basic_regex": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::__cxx11::basic_string": [
-      "host_cache_size",
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_io_capacity",
-      "innodb_log_buffer_size",
-      "innodb_log_file_size",
-      "innodb_log_write_ahead_size",
-      "innodb_max_dirty_pages_pct_lwm",
-      "max_connections",
-      "max_relay_log_size",
-      "table_open_cache"
-    ],
-    "std::__cxx11::list": [
-      "max_connections"
-    ],
-    "std::__cxx11::to_string": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "max_relay_log_size"
-    ],
-    "std::allocator": [
-      "host_cache_size",
-      "max_connections"
-    ],
-    "std::atomic": [
-      "host_cache_size",
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_flush_log_at_trx_commit",
-      "innodb_log_file_size",
-      "max_connections"
-    ],
-    "std::basic_ostream": [
-      "innodb_buffer_pool_size"
-    ],
-    "std::chrono::_V2::steady_clock::now": [
-      "innodb_buffer_pool_instances",
-      "innodb_io_capacity",
-      "innodb_thread_concurrency"
-    ],
-    "std::chrono::_V2::system_clock::now": [
-      "innodb_buffer_pool_instances",
-      "innodb_flush_log_at_trx_commit"
-    ],
-    "std::chrono::duration": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_flush_log_at_trx_commit",
-      "innodb_flush_sync",
-      "innodb_io_capacity",
-      "innodb_log_spin_cpu_abs_lwm",
-      "innodb_thread_concurrency",
-      "innodb_use_fdatasync"
-    ],
-    "std::chrono::time_point": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_io_capacity",
-      "innodb_random_read_ahead",
-      "innodb_read_ahead_threshold"
-    ],
-    "std::common_type": [
-      "innodb_buffer_pool_instances",
-      "innodb_flush_log_at_trx_commit",
-      "innodb_io_capacity",
-      "innodb_thread_concurrency"
-    ],
-    "std::function": [
-      "innodb_flush_log_at_trx_commit"
-    ],
-    "std::map": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::mutex::mutex": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::numeric_limits": [
-      "tmp_table_size"
-    ],
-    "std::operator": [
-      "innodb_adaptive_max_sleep_delay",
-      "innodb_buffer_pool_size",
-      "innodb_flush_log_at_trx_commit",
-      "innodb_purge_batch_size",
-      "innodb_thread_concurrency",
-      "max_relay_log_size"
-    ],
-    "std::ostream::operator": [
-      "innodb_buffer_pool_size"
-    ],
-    "std::pair": [
-      "lock_wait_timeout"
-    ],
-    "std::priority_queue": [
-      "innodb_buffer_pool_size"
-    ],
-    "std::reference_wrapper": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::thread": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::thread::": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::thread::join": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::thread::thread": [
-      "innodb_buffer_pool_instances"
-    ],
-    "std::underlying_type": [
-      "innodb_buffer_pool_size"
-    ],
-    "std::unique_ptr": [
-      "innodb_buffer_pool_instances",
-      "innodb_io_capacity"
-    ],
-    "std::vector": [
-      "innodb_buffer_pool_instances",
-      "innodb_buffer_pool_size",
-      "innodb_rollback_segments",
-      "max_connections"
-    ],
     "strcat": [
-      "host_cache_size",
-      "max_connections"
-    ],
-    "strcmp": [
       "host_cache_size",
       "max_connections"
     ],
@@ -4302,15 +4096,6 @@
       "innodb_buffer_pool_instances",
       "innodb_buffer_pool_size",
       "max_connections"
-    ],
-    "strlen": [
-      "host_cache_size",
-      "innodb_io_capacity",
-      "innodb_log_buffer_size",
-      "innodb_log_write_ahead_size",
-      "innodb_max_dirty_pages_pct_lwm",
-      "max_connections",
-      "table_open_cache"
     ],
     "strmake": [
       "host_cache_size",
@@ -4650,6 +4435,8 @@
       "max_connections"
     ]
   },
+  "featureFilter": "MySQL source/function symbols only",
+  "excludedFeatureCount": 39,
   "scenarioBaselines": {
     "tp_full_mix_surge_high": 0.17354747758579858,
     "tp_order_status_hot": 0.4843025262309754,
@@ -5179,12 +4966,6 @@
     0.0,
     0.0,
     0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
     0.01,
     1.77,
     0.0,
@@ -5540,39 +5321,6 @@
     0.0,
     0.0,
     0.35,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
     0.0,
     0.0,
     0.0,
@@ -6163,16 +5911,10 @@
     0.0,
     0.0,
     0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
     0.06,
     0.1,
     0.09,
     0.07,
-    0.0,
-    0.0,
     0.0,
     0.0,
     0.0,
@@ -6552,39 +6294,6 @@
     0.0,
     0.0,
     0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.06,
-    0.07,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
     0.2,
     0.0,
     0.0,
@@ -6752,15 +6461,15 @@
         ]
       }
     ],
-    "maeRetentionRatio": 0.031537228634208096,
-    "maePercentagePoints": 3.1537228634208097,
-    "r2": 0.9562896349379566,
+    "maeRetentionRatio": 0.03222647786305924,
+    "maePercentagePoints": 3.2226477863059237,
+    "r2": 0.9557403722619463,
     "rows": 54,
     "roundGroups": 9,
     "scenarioGroups": 6
   },
-  "modelSha256": "7f9171abd45ea0dbc553a0ecf77ea4a869d6635119cb6256086ab7c92cdd0c40",
-  "datasetSha256": "4317f108915b4feffb04b94a094057b12734a5bf4350d912e63149b949af614e",
+  "modelSha256": "74c63e8fd1651cd44333d288afa674e87063d41e7b8da78609ea6801fc946f30",
+  "datasetSha256": "67c54c3badc78e5c57ad8aa863e5883bde4b4f411b7392d09961e2e6a8e49cb4",
   "versions": {
     "sklearn": "1.2.2",
     "shap": "0.42.1",

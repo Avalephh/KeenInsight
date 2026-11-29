@@ -301,7 +301,11 @@ RUNTIME_SYMBOL = re.compile(
     r"^(?:std::|__cxxabiv1::|__libc|pthread_|__pthread|__lll|start_thread$|"
     r"_int_(?:free|malloc)$|__memcpy|__memset|__strcmp|__str|__vfprintf|"
     r"__vsnprintf|__isoc99|__offtime|cfree@|_IO_|\[lib|OPENSSL_|CRYPTO_|"
-    r"__vfscanf|ENGINE_|malloc_|__memcmp|__intel_)"
+    r"__vfscanf|ENGINE_|malloc_|__memcmp|__intel_|fclose|fprintf|fputs|feof|"
+    r"fflush|fdatasync|fopen|fread|fwrite|fseek|ftell|rewind|calloc|realloc|"
+    r"memcpy|memset|strlen|strcpy|strncpy|strcmp|strncmp|strchr|strstr|snprintf|"
+    r"sprintf|printf|vfprintf|scanf|sscanf|clock_gettime|gettimeofday|localtime|"
+    r"gmtime|time$|SSL_|BIO_|EVP_|SHA|MD5_|RAND_|CRYPTO_)"
 )
 THREAD_SYMBOL = re.compile(r"^ib_")
 

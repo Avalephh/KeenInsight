@@ -126,6 +126,8 @@ class MySQLShapTests(unittest.TestCase):
         self.assertIn("reliability", result)
         manifest = json.loads((MYSQL_MODEL / "manifest.json").read_text(encoding="utf-8"))
         self.assertLess(manifest["validation"]["maePercentagePoints"], 5.0)
+        self.assertEqual(manifest.get("featureFilter"), "MySQL source/function symbols only")
+        self.assertFalse(any(name.startswith("std::") for name in manifest["featureNames"]))
 
 
 if __name__ == "__main__":

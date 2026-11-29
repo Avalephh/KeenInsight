@@ -213,6 +213,28 @@ def train(source, destination):
     return {'modelVersion':version,'validation':metrics,'featureCount':len(names),'destination':str(destination)}
 
 
+def mysql_feature_names(mapping):
+    """Drop kernel/runtime/thread/generated symbols from the MySQL model."""
+
+    try:
+        from function_locations import (load_index, location_for_symbol,
+                                        missing_symbol_scope, source_root)
+        root = source_root(dbms="mysql")
+        index = load_index(root, dbms="mysql") if root else {}
+    except Exception:
+        index = {}
+    kept = []
+    for name in sorted(mapping):
+        if index:
+            location, _ = location_for_symbol(index, name)
+            if location:
+                kept.append(name)
+                continue
+        if missing_symbol_scope(name) not in {"kernel", "runtime", "thread", "generated"}:
+            kept.append(name)
+    return kept
+
+
 def training_rows_mysql(source):
     """Load real MySQL baseline/pressure windows with their pressure profiles."""
 
@@ -274,7 +296,9 @@ def train_mysql(source, destination):
     from sklearn.metrics import mean_absolute_error, r2_score
 
     records, excluded = training_rows_mysql(source)
-    mapping = mysql_associations()
+    all_mapping = mysql_associations()
+    kept_names = set(mysql_feature_names(all_mapping))
+    mapping = {name: values for name, values in all_mapping.items() if name in kept_names}
     names = sorted(mapping)
     matrix = np.array([[record["rates"].get(name, 0.0) for name in names] for record in records], dtype=float)
     target = np.array([record["target"] for record in records])
@@ -350,6 +374,8 @@ def train_mysql(source, destination):
         "featureUnit": "original inclusive perf sample-rate units, not CPU utilization percent",
         "featureNames": names,
         "functionParameters": function_parameters,
+        "featureFilter": "MySQL source/function symbols only",
+        "excludedFeatureCount": len(all_mapping) - len(names),
         "scenarioBaselines": scenario_means,
         "scenarioIds": sorted(scenario_means),
         "coverageScope": "fixed_six_demo_scenarios",
