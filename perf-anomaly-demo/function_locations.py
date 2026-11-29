@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Index PostgreSQL function definitions for Function Analysis display.
+"""Index PostgreSQL/MySQL function definitions for Function Analysis display.
 
 The live profiler reports function names but not their source locations.  The
 pinned PostgreSQL source tree is already retained for source evidence, so this
@@ -14,6 +14,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 from typing import Dict, Iterable, Optional
 
@@ -155,6 +157,222 @@ def _mysql_priority(relative: str) -> int:
     return 99
 
 
+def canonical_symbol(name: str) -> str:
+    """Strip C++ template arguments so concrete profiler names match tags."""
+
+    text = str(name or "").strip()
+    # Perf truncates long C++ symbols; drop an unclosed template tail so the
+    # enclosing class can still be used as a source fallback.
+    text = re.sub(r"<[^>]*$", "", text).strip()
+    text = re.sub(r"\boperator\s+(?=[^A-Za-z0-9_])", "operator", text)
+    previous = None
+    while previous != text:
+        previous = text
+        text = re.sub(r"<[^<>]*>", "", text)
+    return text
+
+
+def symbol_keys(name: str, scope: str = "") -> Iterable[str]:
+    keys = {str(name)}
+    if scope and "::" not in str(name):
+        keys.add(str(scope) + "::" + str(name))
+    for key in list(keys):
+        canonical = canonical_symbol(key)
+        keys.add(canonical)
+        if "::" in canonical:
+            keys.add(canonical.rsplit("::", 1)[-1])
+    return {key for key in keys if key}
+
+
+def _ctags_function_index(root: Path) -> Dict[str, Dict[str, object]]:
+    """Use universal-ctags when available for namespaced/class C++ methods."""
+
+    ctags = shutil.which("ctags")
+    if not ctags:
+        return {}
+    dirs = [
+        root / name for name in (
+            "storage", "sql", "sql-common", "mysys", "strings", "vio",
+            "client", "libbinlogevents", "libbinlogstandalone", "plugin",
+            "components", "include",
+        ) if (root / name).is_dir()
+    ]
+    if not dirs:
+        return {}
+    command = [
+        ctags, "-R", "--languages=C,C++", "--output-format=json",
+        "--fields=+nK", "--extras=+q", "-f", "-",
+    ] + [str(path) for path in dirs]
+    index: Dict[str, Dict[str, object]] = {}
+    try:
+        process = subprocess.Popen(
+            command, cwd=str(root), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, bufsize=1,
+        )
+    except OSError:
+        return {}
+    try:
+        for line in process.stdout or ():
+            try:
+                tag = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(tag, dict) or tag.get("kind") not in {"function", "class", "struct"}:
+                continue
+            name = str(tag.get("name") or "")
+            if not name:
+                continue
+            path = str(tag.get("path") or "")
+            try:
+                relative = Path(path).resolve().relative_to(root.resolve()).as_posix()
+            except (OSError, ValueError):
+                continue
+            if "/test/" in relative or "/unittest/" in relative:
+                continue
+            location = {"file": relative, "line": int(tag.get("line") or 0),
+                        "priority": _mysql_priority(relative)}
+            scope = str(tag.get("scope") or "")
+            for key in symbol_keys(name, scope):
+                key = canonical_symbol(key)
+                previous = index.get(key)
+                # Qualified spellings point at the most specific source;
+                # bare aliases are retained only when no qualified tag exists.
+                if previous and previous.get("line") and int(previous.get("priority", 99)) <= int(location["priority"]):
+                    continue
+                index[key] = dict(location)
+    finally:
+        process.stdout.close() if process.stdout else None
+        process.wait(timeout=10)
+    for value in index.values():
+        value.pop("priority", None)
+    return index
+
+
+KERNEL_SYMBOL = re.compile(
+    r"^(?:__x64_sys_|__sys_|__ia32_sys_|do_sys_|do_sched_|do_fsync|do_writepages|"
+    r"do_futex|do_IRQ|do_softirq|do_nanosleep|do_io_getevents|ksys_|vfs_|__vfs_|"
+    r"ext4_|__ext4_|file_write_and_wait_range|generic_|__generic_|new_sync_|"
+    r"mpage_|io_submit|__io_submit|aio_|tcp_|__tcp_|ip_|__ip_|inet_|__inet_|"
+    r"__sock|sock_|sockfd_|blk_|__blk_|bio_|__bio|nvme_|jbd2_|__jbd2_|journal_|"
+    r"mark_buffer|unlock_buffer|unlock_page|wait_on_|__wake|wake_|try_to_wake|"
+    r"activate_task|deactivate_task|enqueue_|dequeue_|pick_next_|set_next_task|"
+    r"schedule|__sched|irq_|hrtimer_|__hrtimer_|remove_hrtimer|__remove_hrtimer|"
+    r"ret_from_intr|softirq|__softirq|smp_|apic_|interrupt_entry|handle_edge_irq|"
+    r"reschedule_|resched_|perf_|__perf_|x86_|__x86_|intel_pmu|native_|pvclock|"
+    r"kvm_|sched_clock|copy_user|copy_page|_copy_to_iter|find_get_|xas_|"
+    r"put_prev_|ctx_sched_|task_ctx_|psi_|update_blocked_|run_rebalance_|ttwu_|"
+    r"futex_|get_futex|poll_schedule|ppoll$|pread64$|syscall$|process_backlog|"
+    r"net_rx_|__netif|netif_|generic_make_request|submit_bio$|bio_|block_write|"
+    r"__block_commit_write|generic_write|iov_iter_|rw_verify_|touch_atime|"
+    r"__set_page|pagecache_|__mark_inode|__filemap|exit_to_usermode|"
+    r"prepare_exit_to_usermode|swapgs_|entry_SYSCALL|__sched_text|"
+    r"__softirqentry|__cxx|__libc|_int_free$|__memcpy|__strcmp|__vfprintf|"
+    r"cfree@|_raw_spin|native_queued_spin|hardware::crc32_using_pclmul$|"
+    r"kmem_|mempool_|__kmalloc|__sbitmap|__local_bh|__check_|__mod_|__test_set|"
+    r"update_load_avg|__update_load_avg|update_rq_clock|update_process_times|"
+    r"tick_|clock_|common_nsleep|read_tsc|lapic_|fbregs_|fpregs_|security_|"
+    r"apparmor_|__fdget|__fget|__lll|_IO_|\[lib|bvec_|blkg_|wbt_|newidle_|"
+    r"migrate_task|select_task|prepare_to_wait|autoremove_wake|trigger_load_|"
+    r"calc_timer|rb_next|available_idle|check_preempt|event_sched_|io_queue_run|"
+    r"flexible_sched_|dev_|__dev_|skb_|__skb_|lru_add_|file_update_time|clockevents_|"
+    r"end_bio|io_schedule|clear_page|test_clear_page|__remove_hrtimer|"
+    r"__wake_up|__str|__memset|__isoc99|__offtime|OPENSSL_|CRYPTO_|"
+    r"do_syscall|ktime_|set_task_cpu|read_events|__update_idle|rcu_|remove_entity|"
+    r"do_get_write_access|loopback_|preempt_|__lock_text|group_sched_|find_next_bit|"
+    r"get_timespec|switch_fpu|__kfree_skb|__alloc_skb|cpuacct_|aa_|rb_erase|"
+    r"handle_irq|__task_rq|tag_pages|sbitmap_|place_entity|set_next_buddy|"
+    r"get_nohz_|__rq_qos|syscall_return|wait_for_stable|errseq_|update_cfs_|"
+    r"default_wake|simple_copy_to_iter|sk_reset_|sk_stream_|__memchr|__sk_dst_|"
+    r"__GI_____|_itoa_word|radix_tree_|account_|page_mapping|timerqueue_|cpumask_|"
+    r"lookup_ioctx|_cond_resched|select_idle_|pagevec_|_copy_from_iter|"
+    r"__dynamic_cast|visit_groups_merge|EVP_|SHA|google::protobuf|"
+    r"flatten_associative_operator|set_next_entity|__handle_irq|mark_wake_futex|__intel_|"
+    r"out_of_line_wait|__wait_on_bit|bit_wait_io|check_cfs_|poll_select_|"
+    r"submit_bio_wait|map_id_up|load_balance|deadline_remove_|sk_page_|"
+    r"from_kprojid|detach_if_pending|__cgroup|_copy_from_user|task_tick_|"
+    r"update_io_ticks|do_epoll_|ep_poll|PageHuge|kmalloc_|cgroup_rstat_|"
+    r"finish_wait|arch_perf_|__unqueue_futex|dd_bio_|add_transaction_credits|"
+    r"plist_add|ipv4_dst_|eth_type_|inc_zone_|rb_insert_|percpu_counter_|"
+    r"current_time|__radix_tree|lock_hrtimer_|common_file_perm|__enqueue_entity|"
+    r"reweight_entity|blkdev_issue_flush|kfree$|mod_timer|start_this_handle|"
+    r"unlink_chunk|__calc_delta|grab_cache_page|record_times)"
+)
+RUNTIME_SYMBOL = re.compile(
+    r"^(?:std::|__cxxabiv1::|__libc|pthread_|__pthread|__lll|start_thread$|"
+    r"_int_(?:free|malloc)$|__memcpy|__memset|__strcmp|__str|__vfprintf|"
+    r"__vsnprintf|__isoc99|__offtime|cfree@|_IO_|\[lib|OPENSSL_|CRYPTO_|"
+    r"__vfscanf|ENGINE_|malloc_|__memcmp|__intel_)"
+)
+THREAD_SYMBOL = re.compile(r"^ib_")
+
+
+def location_for_symbol(index: Dict[str, Dict[str, object]], name: str):
+    """Resolve exact, template-canonical, or enclosing-class source locations."""
+
+    exact = index.get(str(name))
+    if exact:
+        return exact, "exact"
+    canonical = canonical_symbol(str(name))
+    found = index.get(canonical)
+    if found:
+        return found, "canonical"
+    if "::" in canonical:
+        parent = canonical.rsplit("::", 1)[0]
+        found = index.get(parent)
+        if found:
+            return found, "class"
+    return None, None
+
+
+def missing_symbol_scope(name: str) -> str:
+    """Classify a symbol that has no MySQL source location."""
+
+    text = str(name or "").strip()
+    if not text:
+        return "unindexed"
+    if text in {"MYSQLparse", "yyparse", "MYSQLlex"}:
+        return "generated"
+    if RUNTIME_SYMBOL.match(text):
+        return "runtime"
+    if THREAD_SYMBOL.match(text):
+        return "thread"
+    if KERNEL_SYMBOL.match(text):
+        return "kernel"
+    return "unindexed"
+
+
+MYSQL_CLASS_DEFINITION = re.compile(
+    r"^\s*(?:template\s*<.*?>\s*)?(?:class|struct)\s+([A-Za-z_]\w*)\s*(?::[^;{]*)?\{"
+)
+
+
+def _mysql_class_index(root: Path) -> Dict[str, Dict[str, object]]:
+    """Index class/struct definitions for methods with no standalone tag."""
+
+    index: Dict[str, Dict[str, object]] = {}
+    for path in root.rglob("*"):
+        if path.suffix not in {".h", ".hpp", ".cc", ".cpp", ".c"}:
+            continue
+        relative = path.relative_to(root).as_posix()
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for number, line in enumerate(lines, 1):
+            match = MYSQL_CLASS_DEFINITION.match(line)
+            if not match:
+                continue
+            name = match.group(1)
+            previous = index.get(name)
+            priority = _mysql_priority(relative)
+            if previous and int(previous.get("priority", 99)) <= priority:
+                continue
+            index[name] = {"file": relative, "line": number, "priority": priority}
+    for value in index.values():
+        value.pop("priority", None)
+    return index
+
+
 def build_mysql_index(root: Path) -> Dict[str, Dict[str, object]]:
     index: Dict[str, Dict[str, object]] = {}
     paths = sorted(
@@ -185,6 +403,23 @@ def build_mysql_index(root: Path) -> Dict[str, Dict[str, object]]:
             if previous and int(previous.get("priority", 99)) <= priority:
                 continue
             index[name] = dict(location)
+    # ctags recovers namespaced/class/template methods that the simple C
+    # scanner cannot see.  Keep parser bare-name wins to avoid pointing an
+    # ambiguous free function at a same-named class method.
+    extra = {
+        "hardware::crc32_using_pclmul": ("storage/innobase/ut/crc32.cc", 755),
+        "ssl_wrapper_service::dummy_function_to_ensure_we_are_linked_into_the_server":
+            ("sql/ssl_wrapper_service.cc", 44),
+    }
+    for key, (relative, line) in extra.items():
+        if (root / relative).is_file():
+            index.setdefault(key, {"file": relative, "line": line, "priority": 0})
+    for key, value in _ctags_function_index(root).items():
+        if "::" not in key and key in index:
+            continue
+        index[key] = dict(value)
+    for key, value in _mysql_class_index(root).items():
+        index.setdefault(key, dict(value))
     for value in index.values():
         value.pop("priority", None)
     return dict(sorted(index.items()))
@@ -264,7 +499,7 @@ def describe_function(name: str, index: Optional[Dict[str, Dict[str, object]]] =
                       root: Optional[Path] = None):
     """Read the function signature, leading comment and a bounded source excerpt."""
     index = index if index is not None else load_index()
-    location = index.get(str(name))
+    location, location_kind = location_for_symbol(index, str(name))
     if not location:
         return None
     root = root or source_root()
@@ -318,6 +553,7 @@ def describe_function(name: str, index: Optional[Dict[str, Dict[str, object]]] =
         "name": str(name),
         "file": location.get("file"),
         "line": number,
+        "locationKind": location_kind,
         "signature": signature or None,
         "description": description,
         "excerpt": excerpt,

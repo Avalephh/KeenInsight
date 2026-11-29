@@ -64,7 +64,7 @@ MySQL；所有候选参数通过 `SET GLOBAL`/session 临时应用并在实验�
 `SESSION_VARIABLES_ADMIN` 和 `SELECT performance_schema`；exporter 使用单独的最小权限账号。
 数据库为 `keeninsight_tpcc`，表结构/数据从已验证的 TPCC 数据集导入；导入时需把 PG 导出的
 带时区时间戳规范成 MySQL `DATETIME`。MySQL 8.0 源码默认放在 `/root/mysql-src/src`，或用
-`MYSQL_SOURCE_ROOT` 指向已有源码树；函数源码索引可用以下命令重建：
+`MYSQL_SOURCE_ROOT` 指向已有源码树。建议安装 `universal-ctags`，索引会补齐 namespace/class/template 方法；函数源码索引可用以下命令重建：
 
 ```bash
 python3 perf-anomaly-demo/function_locations.py --dbms mysql \

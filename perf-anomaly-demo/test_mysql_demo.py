@@ -7,7 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from function_locations import describe_function, load_index, source_root
+from function_locations import (canonical_symbol, describe_function, load_index,
+                                missing_symbol_scope, source_root)
 from keeninsight_portal import KeenInsightPortal
 from mysql_lab_controller import MySQLLabController
 from sysinsight_shap import MYSQL_MODEL, explain, read_rates
@@ -59,6 +60,19 @@ class MySQLFunctionLocationTests(unittest.TestCase):
 
     def test_mysql_index_is_available_for_portal_enrichment(self):
         self.assertGreater(len(self.index), 1000)
+
+    def test_cpp_template_names_canonicalize_and_namespaced_methods_resolve(self):
+        self.assertEqual(canonical_symbol("Buf_fetch<Buf_fetch_normal>::read_page"),
+                         "Buf_fetch::read_page")
+        details = describe_function("Adaptive_flush::page_recommendation", self.index, root=self.root)
+        self.assertIsNotNone(details)
+        self.assertEqual(details["file"], "storage/innobase/buf/buf0flu.cc")
+
+    def test_system_symbols_are_classified_instead_of_reported_as_mysql_gaps(self):
+        self.assertEqual(missing_symbol_scope("start_thread"), "runtime")
+        self.assertEqual(missing_symbol_scope("MYSQLparse"), "generated")
+        self.assertEqual(missing_symbol_scope("ib_log_writer"), "thread")
+        self.assertEqual(missing_symbol_scope("do_syscall_64"), "kernel")
 
 
 class MySQLSourceEvidenceTests(unittest.TestCase):

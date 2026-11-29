@@ -17,7 +17,8 @@ import threading
 import time
 
 from function_descriptions import describe_if_missing
-from function_locations import describe_function, load_index as load_function_locations, source_root as function_source_root
+from function_locations import (canonical_symbol, describe_function, load_index as load_function_locations,
+                                location_for_symbol, missing_symbol_scope, source_root as function_source_root)
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -296,10 +297,14 @@ class KeenInsightPortal:
                 continue
             row = dict(item)
             name = row.get("Function")
-            location = locations.get(name) if isinstance(name, str) else None
+            location, location_kind = location_for_symbol(locations, name) if isinstance(name, str) else (None, None)
             if isinstance(location, dict):
                 row.setdefault("SourceFile", location.get("file"))
                 row.setdefault("SourceLine", location.get("line"))
+                if location_kind == "class":
+                    row.setdefault("SourceLocationKind", "class")
+            elif isinstance(name, str):
+                row.setdefault("SourceScope", missing_symbol_scope(name))
             result.append(row)
         return result
 
@@ -310,8 +315,24 @@ class KeenInsightPortal:
         index = self._function_location_index()
         details = describe_function(name, index, root=self._function_locations_root)
         if not details:
+            scope = missing_symbol_scope(name)
             details = {"name": name, "file": None, "line": None, "signature": None,
-                       "description": None, "excerpt": None, "excerptStartLine": None}
+                       "description": None, "excerpt": None, "excerptStartLine": None,
+                       "sourceScope": scope,
+                       "locationNote": {
+                           "kernel": "Linux 内核符号，不属于 MySQL 源码树。",
+                           "runtime": "C/C++ 运行时或标准库符号，不属于 MySQL 源码树。",
+                           "thread": "InnoDB 后台线程名称，不是 MySQL 源码函数定义。",
+                           "generated": "Bison 生成解析器/生成代码符号，没有可直接定位的源码定义。",
+                           "unindexed": "MySQL 源码中暂未索引到该定义（可能是内联、宏或编译器生成）。",
+                       }.get(scope, "MySQL 源码中暂未索引到该定义。"),
+                       "locationNoteEn": {
+                           "kernel": "Linux kernel symbol; it is not part of the MySQL source tree.",
+                           "runtime": "C/C++ runtime or standard-library symbol; it is not part of the MySQL source tree.",
+                           "thread": "InnoDB background thread name, not a MySQL source function definition.",
+                           "generated": "Bison-generated parser/code symbol; no direct source definition is available.",
+                           "unindexed": "No indexed MySQL source definition was found (likely inline, macro, or compiler-generated).",
+                       }.get(scope, "No indexed MySQL source definition was found.")}
         details["descriptionEn"] = details.get("description")
         details["descriptionSource"] = "source_comment" if details.get("description") else None
         if not details.get("description"):

@@ -97,7 +97,7 @@ MySQL 实验台复用与 PG 相同的六个 TPCC 焦点场景（Payment、Stock 
 
 MySQL 真实告警链包含：Prometheus 告警 → 对 mysqld 的 `perf record` → 原始 SysInsight MySQL 函数匹配 → MySQL `performance_schema`/源码证据 → LLM 候选生成 → 动态变量白名单校验 → `SET GLOBAL`/session 临时应用 → read-only replay 复测 → 恢复 → 根因解释和中英文调优原因。动态变量在恢复阶段逐项还原；buffer pool 扩缩容会等待 MySQL 异步 resize 完成并记录状态。
 
-MySQL 的函数分析源码位置和源码证据来自 MySQL 8.0 源码树（默认 `/root/mysql-src/src`，可用 `MYSQL_SOURCE_ROOT` 覆盖）。如果源码树不在，函数分析仍可使用，但源码位置和静态参数证据会显示为未定位。MySQL SHAP 模型用真实采集的、与 perf 窗口对齐的控制 TPS 保留率样本训练，模型和训练凭证在 `perf-anomaly-demo/models/sysinsight_mysql_tps/`；当前训练覆盖六个焦点场景、样本量有限，因此页面保留实际归因但标记为低置信度，不把 SHAP 当作因果证明或 LLM 调优依据。
+MySQL 的函数分析源码位置和源码证据来自 MySQL 8.0 源码树（默认 `/root/mysql-src/src`，可用 `MYSQL_SOURCE_ROOT` 覆盖）。安装 `universal-ctags` 后，索引会补齐 namespace/class/template 方法；系统库、Linux 内核和 InnoDB 后台线程名会显示为对应的系统/线程来源，不再误报成“MySQL 源码未定位”。MySQL SHAP 模型用真实采集的、与 perf 窗口对齐的控制 TPS 保留率样本训练，模型和训练凭证在 `perf-anomaly-demo/models/sysinsight_mysql_tps/`；当前模型按六个固定演示场景校准，留出轮次验证 MAE 约 3.2 个百分点。未知场景或明显超出特征范围的输入仍会标记低置信度，不把 SHAP 当作因果证明。
 
 ## 运行真实 API 的 TPCC 验证
 

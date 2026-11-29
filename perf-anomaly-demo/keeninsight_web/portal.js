@@ -122,9 +122,10 @@
       return `<div class="profiling-row"><div class="profiling-function">${esc(f.Function)}</div><div class="profiling-value">${number(normal)}</div><div class="profiling-value">${number(rate)}</div><div class="profiling-diff ${delta>=0?'high':'low'}">${delta>=0?'+':''}${number(delta)}</div><div class="profiling-bar"><div class="profiling-bar-fill ${delta>=0?'high':'low'}" style="width:${Math.min(100,Math.abs(delta)/max*100)}%"></div></div></div>`;
     }).join(''):empty('No differential sampling evidence retained.');
     const hotList=d.hotFunctions||[];
+    const sourceScopeLabel=scope=>({kernel:'Linux kernel symbol (not part of MySQL source)',runtime:'C/C++ runtime or standard library symbol (not part of MySQL source)',thread:'InnoDB background thread name (not a source function)',generated:'Generated-code symbol (no direct source definition)',unindexed:'No indexed MySQL source definition (inline/macro/compiler-generated)'}[scope]||scope||'');
     const hot=hotList.map(f=>{
       const source=(d.functionCodeExamples||[]).find(s=>s.function===f.Function);
-      const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:'Not located in the pinned database source tree (generated code, extension, or system symbol)');
+      const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:(f.SourceScope?sourceScopeLabel(f.SourceScope):'Not located in the pinned database source tree'));
       const evidence=f.Evidence==='runtime_call_chain'?'perf call chain':f.Evidence==='source_association'?'source association':'perf differential sampling';
       return `<div class="function-item ki-clickable" data-ki-function="${esc(f.Function)}" tabindex="0" role="button" aria-label="View function details ${esc(f.Function)}"><div class="function-header"><div class="function-name">${esc(f.Function)}</div><span class="ki-function-open">Details ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">${evidence}</span></div></div></div>`;
     }).join('');
@@ -211,8 +212,9 @@
     const examples=(d.functionCodeExamples||[]).filter(s=>s.function===name);
     const chains=(d.runtimeCallChains||[]).filter(c=>(c.matched_key_functions||[]).includes(name));
     const evidence=hot.Evidence==='runtime_call_chain'?'perf call chain':hot.Evidence==='source_association'?'source association':'perf differential sampling';
-    const location=hot.SourceFile?`${hot.SourceFile}${hot.SourceLine?':'+hot.SourceLine:''}`:'Not located in the pinned database source tree';
-    const summary=kv([['Function',esc(name)],['Source location',esc(location)],['Evidence',esc(evidence)],['Sample rate',shown(hot['Sample Rate'])],['Diff from mean',shown(hot['Diff From Mean'])]]);
+    const sourceScopeLabel=scope=>({kernel:'Linux kernel symbol (not part of MySQL source)',runtime:'C/C++ runtime or standard library symbol (not part of MySQL source)',thread:'InnoDB background thread name (not a source function)',generated:'Generated-code symbol (no direct source definition)',unindexed:'No indexed MySQL source definition (inline/macro/compiler-generated)'}[scope]||scope||'');
+    const location=hot.SourceFile?`${hot.SourceFile}${hot.SourceLine?':'+hot.SourceLine:''}`:(hot.SourceScope?sourceScopeLabel(hot.SourceScope):'Not located in the pinned database source tree');
+    let summary=kv([['Function',esc(name)],['Source location',esc(location)],['Evidence',esc(evidence)],['Sample rate',shown(hot['Sample Rate'])],['Diff from mean',shown(hot['Diff From Mean'])]]);
     const exampleRows=examples.map(s=>[esc(s.knob_name||s.guc_variable||'—'),esc(s.context||'—'),esc(`${s.file}:${s.line}`),esc(s.source_line||'')]);
     const relatedExamples=exampleRows.length?panel('Related parameter / source evidence',table(['Parameter','Context','Location','Source line'],exampleRows)):'';
     const chainRows=chains.map(c=>[number(c.samples,0),esc((c.frames||[]).join(' → ').slice(0,800))]);
@@ -231,6 +233,8 @@
       showModal(name, summary+`<p class="ki-empty">Could not read source details for this function: ${esc(loadError)}</p>`+relatedExamples+relatedChains);
       return;
     }
+    const resolvedLocation=detail.file?`${detail.file}:${detail.line}`:(detail.locationNoteEn||sourceScopeLabel(detail.sourceScope)||'Not located in the pinned database source tree');
+    summary=kv([['Function',esc(name)],['Source location',esc(resolvedLocation)],['Evidence',esc(evidence)],['Sample rate',shown(hot['Sample Rate'])],['Diff from mean',shown(hot['Diff From Mean'])]]);
     const model=detail.descriptionModel?` · ${esc(detail.descriptionModel)}`:'';
     const descriptionTitle=detail.descriptionSource==='llm'?`Function description (AI generated${model})`:detail.descriptionSource==='source_comment'?'Function description (database source comment)':'Function description';
     const descriptionText=detail.descriptionEn||detail.description;

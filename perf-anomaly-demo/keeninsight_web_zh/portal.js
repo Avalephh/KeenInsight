@@ -120,9 +120,10 @@
       return `<div class="profiling-row"><div class="profiling-function">${esc(f.Function)}</div><div class="profiling-value">${number(normal)}</div><div class="profiling-value">${number(rate)}</div><div class="profiling-diff ${delta>=0?'high':'low'}">${delta>=0?'+':''}${number(delta)}</div><div class="profiling-bar"><div class="profiling-bar-fill ${delta>=0?'high':'low'}" style="width:${Math.min(100,Math.abs(delta)/max*100)}%"></div></div></div>`;
     }).join(''):empty('No differential sampling evidence retained.');
     const hotList=d.hotFunctions||[];
+    const sourceScopeLabel=scope=>({kernel:'Linux 内核符号（不属于 MySQL 源码）',runtime:'C/C++ 运行时或标准库符号（不属于 MySQL 源码）',thread:'InnoDB 后台线程名称（不是源码函数）',generated:'生成代码符号（没有直接源码定义）',unindexed:'MySQL 源码中暂未索引到定义（可能是内联/宏/编译器生成）'}[scope]||scope||'');
     const hot=hotList.map(f=>{
       const source=(d.functionCodeExamples||[]).find(s=>s.function===f.Function);
-      const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:'未在固定数据库源码中定位（生成代码、扩展或系统符号）');
+      const location=f.SourceFile?`${f.SourceFile}${f.SourceLine?':'+f.SourceLine:''}`:(source?`${source.file}:${source.line}`:(f.SourceScope?sourceScopeLabel(f.SourceScope):'未在固定数据库源码中定位'));
       const evidence=f.Evidence==='runtime_call_chain'?'perf 调用链':f.Evidence==='source_association'?'源码关联':'perf 差分采样';
       return `<div class="function-item ki-clickable" data-ki-function="${esc(f.Function)}" tabindex="0" role="button" aria-label="查看函数详情 ${esc(f.Function)}"><div class="function-header"><div class="function-name">${esc(f.Function)}</div><span class="ki-function-open">详情 ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">${evidence}</span></div></div></div>`;
     }).join('');
@@ -208,8 +209,9 @@
     const examples=(d.functionCodeExamples||[]).filter(s=>s.function===name);
     const chains=(d.runtimeCallChains||[]).filter(c=>(c.matched_key_functions||[]).includes(name));
     const evidence=hot.Evidence==='runtime_call_chain'?'perf 调用链':hot.Evidence==='source_association'?'源码关联':'perf 差分采样';
-    const location=hot.SourceFile?`${hot.SourceFile}${hot.SourceLine?':'+hot.SourceLine:''}`:'未在固定数据库源码中定位';
-    const summary=kv([['函数',esc(name)],['源码位置',esc(location)],['证据来源',esc(evidence)],['采样率',shown(hot['Sample Rate'])],['相对均值差',shown(hot['Diff From Mean'])]]);
+    const sourceScopeLabel=scope=>({kernel:'Linux 内核符号（不属于 MySQL 源码）',runtime:'C/C++ 运行时或标准库符号（不属于 MySQL 源码）',thread:'InnoDB 后台线程名称（不是源码函数）',generated:'生成代码符号（没有直接源码定义）',unindexed:'MySQL 源码中暂未索引到定义（可能是内联/宏/编译器生成）'}[scope]||scope||'');
+    const location=hot.SourceFile?`${hot.SourceFile}${hot.SourceLine?':'+hot.SourceLine:''}`:(hot.SourceScope?sourceScopeLabel(hot.SourceScope):'未在固定数据库源码中定位');
+    let summary=kv([['函数',esc(name)],['源码位置',esc(location)],['证据来源',esc(evidence)],['采样率',shown(hot['Sample Rate'])],['相对均值差',shown(hot['Diff From Mean'])]]);
     const exampleRows=examples.map(s=>[esc(s.knob_name||s.guc_variable||'—'),esc(s.context||'—'),esc(`${s.file}:${s.line}`),esc(s.source_line||'')]);
     const relatedExamples=exampleRows.length?panel('相关参数与源码证据',table(['参数','类型','位置','源码行'],exampleRows)):'';
     const chainRows=chains.map(c=>[number(c.samples,0),esc((c.frames||[]).join(' → ').slice(0,800))]);
@@ -228,6 +230,8 @@
       showModal(name, summary+`<p class="ki-empty">无法读取该函数的源码说明：${esc(loadError)}</p>`+relatedExamples+relatedChains);
       return;
     }
+    const resolvedLocation=detail.file?`${detail.file}:${detail.line}`:(detail.locationNote||sourceScopeLabel(detail.sourceScope)||'未在固定数据库源码中定位');
+    summary=kv([['函数',esc(name)],['源码位置',esc(resolvedLocation)],['证据来源',esc(evidence)],['采样率',shown(hot['Sample Rate'])],['相对均值差',shown(hot['Diff From Mean'])]]);
     const model=detail.descriptionModel?` · ${esc(detail.descriptionModel)}`:'';
     const descriptionTitle=detail.descriptionSource==='llm'?`函数说明（AI 生成${model}）`:detail.descriptionSource==='source_comment'?'函数说明（数据库源码注释原文）':'函数说明';
     const description=detail.description?`<p class="ki-function-description">${esc(detail.description)}</p>`:'<p class="ki-sample-note">暂无函数说明；源码中没有注释，AI 说明也未能生成。</p>';
