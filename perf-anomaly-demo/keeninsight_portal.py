@@ -355,7 +355,8 @@ class KeenInsightPortal:
         details["descriptionEn"] = details.get("description")
         details["descriptionSource"] = "source_comment" if details.get("description") else None
         if not details.get("description"):
-            generated = describe_if_missing(name, details)
+            dbms = str(getattr(self.bridge.args, "dbms", "postgresql")).lower()
+            generated = describe_if_missing(name, details, allow_llm=dbms not in {"mysql", "mariadb"})
             if generated:
                 details["description"] = generated.get("zh") or generated.get("en")
                 details["descriptionEn"] = generated.get("en") or details.get("description")

@@ -42,6 +42,7 @@ required_files=(
   perf-anomaly-demo/mysql_live_chain.py
   perf-anomaly-demo/mysql_temporary_config.py
   perf-anomaly-demo/collect_mysql_shap_windows.py
+  perf-anomaly-demo/precompute_function_descriptions.py
   scripts/fetch_mysql_source.sh
   scripts/mysql-demo.sh
   perf-anomaly-demo/sysinsight_detection.py

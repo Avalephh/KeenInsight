@@ -73,7 +73,14 @@ python3 perf-anomaly-demo/function_locations.py --dbms mysql \
 
 MySQL SHAP 模型使用与 perf 窗口对齐的真实控制 TPS 保留率样本训练，训练数据在
 `perf-anomaly-demo/results/mysql_shap_windows/`，模型在
-`perf-anomaly-demo/models/sysinsight_mysql_tps/`。重新采集和训练：
+`perf-anomaly-demo/models/sysinsight_mysql_tps/`。函数详情打开时不再同步调用 LLM；可先离线整理缺失说明：
+
+```bash
+set -a; . /etc/keeninsight/keeninsight.env; set +a
+python3 perf-anomaly-demo/precompute_function_descriptions.py --workers 8
+```
+
+重新采集和训练：
 
 ```bash
 python3 perf-anomaly-demo/collect_mysql_shap_windows.py --rounds 3

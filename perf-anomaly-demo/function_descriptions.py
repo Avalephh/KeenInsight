@@ -111,7 +111,7 @@ def _request_description(name: str, detail: Dict[str, Any]) -> Optional[Dict[str
     base, key, model = settings
     excerpt = str(detail.get("excerpt") or "")[:5000]
     prompt = (
-        "You are a factual PostgreSQL source-code explainer. Explain what this "
+        "You are a factual database source-code explainer. Explain what this "
         "function does in 1-3 sentences. Use only the supplied signature, source "
         "comment and excerpt; do not invent performance impact or call relationships. "
         "If the excerpt is empty (for example a kernel or extension symbol), explain "
@@ -122,7 +122,7 @@ def _request_description(name: str, detail: Dict[str, Any]) -> Optional[Dict[str
         '{{\"zh\":\"中文说明\",\"en\":\"English explanation\"}}.'
     ).format(
         name=name,
-        file=detail.get("file") or "(not in pinned PostgreSQL source)",
+        file=detail.get("file") or "(not in pinned database source)",
         line=detail.get("line") or "-",
         signature=detail.get("signature") or "(unknown)",
         description=detail.get("description") or "(none)",
@@ -164,7 +164,7 @@ def _request_description(name: str, detail: Dict[str, Any]) -> Optional[Dict[str
     return {"zh": zh, "en": en, "model": model}
 
 
-def describe_if_missing(name: str, detail: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def describe_if_missing(name: str, detail: Dict[str, Any], allow_llm: bool = True) -> Optional[Dict[str, Any]]:
     """Return a cached or newly generated explanation for a function."""
     if detail.get("description"):
         return None
@@ -177,6 +177,8 @@ def describe_if_missing(name: str, detail: Dict[str, Any]) -> Optional[Dict[str,
                 return {"zh": entry.get("zh"), "en": entry.get("en"),
                         "model": entry.get("model") or cache.get("model") or MODEL,
                         "cached": True}
+        if not allow_llm:
+            return None
         generated = _request_description(name, detail)
         if not generated:
             return None
