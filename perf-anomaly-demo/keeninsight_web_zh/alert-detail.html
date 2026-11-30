@@ -252,7 +252,6 @@
         .middle-section {
             display: grid;
             grid-template-columns: 1.3fr 0.7fr;
-            align-items: start;
             gap: 20px;
         }
 
@@ -266,6 +265,17 @@
             background: #fff;
             border-radius: 8px;
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+
+        .middle-section .detail-section {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .middle-section .detail-section > .detail-card.scrollable:last-child {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
         }
 
         /* 顶部区域（1和2）的特殊样式 - 标题和内容在一行 */
@@ -1041,8 +1051,8 @@
             </main>
         </div>
     </div>
-    <script src="original-layouts.js?v=20261130f" defer></script>
-    <script src="portal.js?v=20261130f" defer></script>
+    <script src="original-layouts.js?v=20261130g" defer></script>
+    <script src="portal.js?v=20261130g" defer></script>
     <script src="portal-zh.js?v=22" defer></script>
 </body>
 </html>

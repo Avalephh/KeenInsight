@@ -632,8 +632,15 @@
             max-height: 300px;
         }
 
-        .middle-section {
-            align-items: start;
+        .middle-section .detail-section {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .middle-section .detail-section > .detail-card.scrollable:last-child {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
         }
         /* v2-scroll:end */
 
@@ -1051,7 +1058,7 @@
             </main>
         </div>
     </div>
-    <script src="original-layouts.js?v=20261130f" defer></script>
-    <script src="portal.js?v=20261130f" defer></script>
+    <script src="original-layouts.js?v=20261130g" defer></script>
+    <script src="portal.js?v=20261130g" defer></script>
 </body>
 </html>
