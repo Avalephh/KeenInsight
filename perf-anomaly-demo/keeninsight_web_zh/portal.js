@@ -118,7 +118,7 @@
     const effects={read_rnd_buffer_size:'MRR 多范围读取缓冲',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB 页缓存',max_connections:'连接准入控制'};
     const phases=(primary.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>{const nodes=ph.functions.slice(0,9);return `<div style="margin:5px 0"><span class="ki-row-meta" style="font-weight:600">${phaseLabels[ph.phase]||ph.phase}</span><div style="line-height:1.9">${nodes.map(n=>esc(n.function)).join(' → ')}${ph.functions.length>nodes.length?' → …':''}</div></div>`;}).join('');
     const others=ci.parameters.filter(p=>p!==primary).map(p=>p.parameter).join('、');
-    return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p><p class="ki-sample-note" style="margin:4px 0">该段解释由 Function Analysis 的归并证据链生成；${others?`其他参数（${esc(others)}）作为支撑证据，`:'其他参数作为支撑证据，'}父帧、系统帧和回滚噪声不进入因果链。</p></div>`;
+    return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p></div>`;
   }
 
   function renderCodeInsight(ci){
@@ -142,7 +142,7 @@
       const names=(v.items||[]).slice(0,4).map(x=>x.function).join('、');
       return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>：${v.count} 个${names?'（如 '+esc(names)+'）':''}</div>`;
     }).join('');
-    return `<p class="ki-sample-note">从 ${ci.rawFunctionCount||0} 个原始差分函数中，按源码调用链保留 ${ci.selectedFunctionCount||0} 个与参数相关的节点；以下先展示主证据链，其他参数和排除项折叠在下方。</p>${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>其他支撑参数（${supporting.length}）</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
+    return `${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>其他支撑参数（${supporting.length}）</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){

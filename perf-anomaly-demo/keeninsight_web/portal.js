@@ -120,7 +120,7 @@
     const effects={read_rnd_buffer_size:'MRR multi-range read buffer',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB page cache',max_connections:'connection admission'};
     const phases=(primary.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>{const nodes=ph.functions.slice(0,9);return `<div style="margin:5px 0"><span class="ki-row-meta" style="font-weight:600">${phaseLabels[ph.phase]||ph.phase}</span><div style="line-height:1.9">${nodes.map(n=>esc(n.function)).join(' → ')}${ph.functions.length>nodes.length?' → …':''}</div></div>`;}).join('');
     const others=ci.parameters.filter(p=>p!==primary).map(p=>p.parameter).join(', ');
-    return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">Code-evidence-chain explanation</div><p style="margin:4px 0">The tuning of <strong>${esc(primary.parameter)}</strong> (${esc(primary.before??'—')} → ${esc(primary.after??'—')}) is grounded in this source path:</p>${phases}<p style="margin:4px 0">Parameter effect: <strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'its source-level effect path')}.</p><p class="ki-sample-note" style="margin:4px 0">This explanation is generated from the consolidated Function Analysis chain; ${others?`other parameters (${esc(others)}) are supporting evidence, and `:'other parameters are supporting evidence, and '}parent, system and rollback-noise frames are excluded from the causal chain.</p></div>`;
+    return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">Code-evidence-chain explanation</div><p style="margin:4px 0">The tuning of <strong>${esc(primary.parameter)}</strong> (${esc(primary.before??'—')} → ${esc(primary.after??'—')}) is grounded in this source path:</p>${phases}<p style="margin:4px 0">Parameter effect: <strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'its source-level effect path')}.</p></div>`;
   }
 
   function renderCodeInsight(ci){
@@ -144,7 +144,7 @@
       const names=(v.items||[]).slice(0,4).map(x=>x.function).join(', ');
       return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>: ${v.count}${names?' (e.g. '+esc(names)+')':''}</div>`;
     }).join('');
-    return `<p class="ki-sample-note">From ${ci.rawFunctionCount||0} raw differential functions, ${ci.selectedFunctionCount||0} parameter-linked evidence nodes remain after source-chain consolidation. The primary chain is shown first; other parameters and exclusions are collapsed below.</p>${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>Other supporting parameters (${supporting.length})</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
+    return `${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>Other supporting parameters (${supporting.length})</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){
