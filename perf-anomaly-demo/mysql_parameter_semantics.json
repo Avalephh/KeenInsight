@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "source": "curated offline MySQL 8.0 source/data-flow and control-flow analysis",
+  "parameters": {
+    "innodb_buffer_pool_size": {
+      "mechanism": "控制 InnoDB 缓冲池可驻留的数据页和索引页数量。数据流经过 buf_pool_get/buf_page_get_gen；控制流影响 buf_LRU_get_free_block 和 buf_flush_*：池越大，缺页、空闲块回收和刷脏压力越小，但会占用更多内存。",
+      "mechanismEn": "Controls how many data and index pages the InnoDB buffer pool can retain. The data path goes through buf_pool_get/buf_page_get_gen, while the control path affects buf_LRU_get_free_block and buf_flush_*: a larger pool reduces page misses, free-block reclamation and flushing pressure, at the cost of memory."
+    },
+    "innodb_io_capacity": {
+      "mechanism": "设置 InnoDB 后台 I/O 的目标吞吐。控制流进入 buf_flush_do_batch 和 LRU 刷脏批次；提高可加快脏页回收，但过高会与前台读写争抢 I/O。",
+      "mechanismEn": "Sets the target background I/O throughput for InnoDB. The control path enters buf_flush_do_batch and LRU flush batches; raising it can reclaim dirty pages faster but may compete with foreground I/O."
+    },
+    "innodb_io_capacity_max": {
+      "mechanism": "设置压力下 InnoDB 后台 I/O 的上限。控制流影响 page cleaner 和 flush 的突发批次；提高可吸收刷脏峰值，但可能挤占前台 I/O。",
+      "mechanismEn": "Sets the upper bound for InnoDB background I/O under pressure. It affects bursty page-cleaner and flush batches; a higher bound absorbs dirty-page peaks but may take I/O from foreground work."
+    },
+    "innodb_flush_log_at_trx_commit": {
+      "mechanism": "控制事务提交时 redo log 的刷盘策略。数据流位于 trx_commit 和 log_writer 路径；1 最安全，0/2 以持久性换性能，本演示始终保持 1。",
+      "mechanismEn": "Controls redo-log flushing at transaction commit. The path is in trx_commit and log_writer; 1 is safest, while 0/2 trade durability for performance. This demo keeps it at 1."
+    },
+    "innodb_adaptive_hash_index": {
+      "mechanism": "控制 InnoDB 自适应哈希索引。控制流经过 btr_search_guess_on_hash 和 btr_search_drop_page_hash_index；开启可减少 B+ 树比较，但高并发更新可能增加哈希锁竞争。",
+      "mechanismEn": "Controls the InnoDB adaptive hash index. The control path goes through btr_search_guess_on_hash and btr_search_drop_page_hash_index; enabling it can reduce B-tree comparisons but may increase hash-lock contention under concurrent updates."
+    },
+    "innodb_adaptive_flushing": {
+      "mechanism": "控制 InnoDB 是否根据脏页比例动态调整刷脏速率。控制流进入 buf_flush_do_batch，影响 page cleaner 对脏页峰值的响应。",
+      "mechanismEn": "Controls whether InnoDB adapts its flush rate to the dirty-page ratio. The control path enters buf_flush_do_batch and affects how the page cleaner responds to dirty-page peaks."
+    },
+    "innodb_max_dirty_pages_pct": {
+      "mechanism": "设置 InnoDB 脏页比例上界。控制流影响 buf_flush_* 和 checkpoint 压力；降低会更早刷脏、减少突发刷脏，但可能增加写放大。",
+      "mechanismEn": "Sets the upper bound on the InnoDB dirty-page ratio. It affects buf_flush_* and checkpoint pressure; lowering it flushes earlier and reduces bursty flushing but may increase write amplification."
+    },
+    "table_open_cache": {
+      "mechanism": "控制打开表描述符的缓存数量。控制流经过 open_tables 和 close_thread_tables；提高可减少重复打开表，但会占用文件描述符和内存。",
+      "mechanismEn": "Controls the cache of open table descriptors. The control path passes through open_tables and close_thread_tables; a larger cache reduces repeated table opens but consumes file descriptors and memory."
+    },
+    "table_definition_cache": {
+      "mechanism": "控制表定义缓存。数据流经过数据字典和 table definition cache；提高可减少元数据重复加载，但占用内存。",
+      "mechanismEn": "Controls the table-definition cache. The data path uses the data dictionary and table-definition cache; a larger cache reduces repeated metadata loading but consumes memory."
+    },
+    "thread_cache_size": {
+      "mechanism": "控制空闲连接线程缓存。控制流位于 Per_thread_connection_handler 的线程复用路径；提高可减少线程创建销毁，但不改变活跃并发数。",
+      "mechanismEn": "Controls the idle connection-thread cache. The control path is the thread-reuse path in Per_thread_connection_handler; a larger cache reduces thread creation and destruction but does not change active concurrency."
+    },
+    "tmp_table_size": {
+      "mechanism": "控制内部临时表在内存中的上限。数据流经过临时表创建与写入路径；超过阈值后会转磁盘，增加临时 I/O。",
+      "mechanismEn": "Controls the in-memory limit for internal temporary tables. The data path covers temporary-table creation and writes; exceeding the limit spills to disk and adds temporary I/O."
+    },
+    "max_heap_table_size": {
+      "mechanism": "控制 MEMORY/heap 表的最大内存。数据流经过 heap 引擎的页面分配；它和 tmp_table_size 一起影响临时表是否溢出磁盘。",
+      "mechanismEn": "Controls the maximum memory for MEMORY/heap tables. The data path uses heap-engine page allocation; together with tmp_table_size it determines whether temporary tables spill to disk."
+    },
+    "sort_buffer_size": {
+      "mechanism": "控制每个会话的排序缓冲。数据流经过 filesort 的排序缓冲分配；提高可减少外排，但每个连接都会占用更多内存。",
+      "mechanismEn": "Controls the per-session sort buffer. The data path allocates the filesort buffer; a larger buffer can reduce external sorting but increases memory per connection."
+    },
+    "join_buffer_size": {
+      "mechanism": "控制连接操作的 join buffer。控制流经过 setup_join_buffering 和哈希连接迭代器；提高可增加连接批处理能力，但每个连接的内存占用也会上升。",
+      "mechanismEn": "Controls the join buffer for join operations. The control path passes through setup_join_buffering and hash-join iterators; a larger buffer can improve join batching but raises per-connection memory."
+    },
+    "read_buffer_size": {
+      "mechanism": "控制顺序读缓冲。数据流经过 read_range_first 和顺序扫描路径；提高可减少小读次数，但每个会话占用更多内存。",
+      "mechanismEn": "Controls the sequential-read buffer. The data path passes through read_range_first and sequential scans; a larger buffer reduces small reads but increases per-session memory."
+    },
+    "read_rnd_buffer_size": {
+      "mechanism": "控制 MRR/随机范围读取缓冲。范围优化器在 check_quick_select、get_key_scans_params 中把 read_rnd_buffer_size 写入 MRR 的 bufsize，执行期由 IndexRangeScanIterator 和 multi_range_read_next 按批处理行引用；提高可减少分批开销，但只影响适合 MRR 的范围读。",
+      "mechanismEn": "Controls the MRR/random range-read buffer. During range optimization, check_quick_select and get_key_scans_params set the MRR bufsize from read_rnd_buffer_size; at execution, IndexRangeScanIterator and multi_range_read_next process row references in batches. A larger value reduces batching overhead but only affects range reads that use MRR."
+    },
+    "long_query_time": {
+      "mechanism": "控制慢查询日志的时间阈值。它只影响慢日志记录，不改变查询执行计划，属于可观测性参数。",
+      "mechanismEn": "Controls the slow-query-log threshold. It affects logging only, not the query plan; it is an observability parameter."
+    },
+    "slow_query_log": {
+      "mechanism": "控制慢查询日志开关。它只影响诊断可观测性，不改变查询执行计划。",
+      "mechanismEn": "Controls the slow-query-log switch. It affects diagnostic observability only, not the query plan."
+    },
+    "max_connections": {
+      "mechanism": "控制连接准入上限。控制流经过 Per_thread_connection_handler 的连接处理路径；降低会收紧线程和会话资源竞争，但不直接改变单条查询的执行计划。",
+      "mechanismEn": "Controls the connection-admission limit. The control path runs through Per_thread_connection_handler; lowering it constrains thread and session resource competition but does not directly change a query plan."
+    }
+  }
+}

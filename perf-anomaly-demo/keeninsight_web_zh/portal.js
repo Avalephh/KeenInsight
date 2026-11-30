@@ -149,8 +149,13 @@
         `<code>${esc(r.file||'—')}:${esc(r.line||'—')}</code>`,
         r.excerpt?`<details class="knob-evidence"><summary>查看源码片段</summary>${code(r.excerpt)}</details>`:'—'
       ]);
+      const offline=(p.offlineEvidence||[]).filter(r=>r.file&&r.line).map(r=>[
+        `<strong>${esc(r.function||'—')}</strong>`,
+        esc(contextLabels[r.category]||r.category||'—'),
+        `<code>${esc(r.file||'—')}:${esc(r.line||'—')}</code>`
+      ]);
       const chain=p.codeChain;
-      const chainHtml=chain?`<details class="knob-evidence"><summary>关联代码链</summary><div style="line-height:1.9">${(chain.phases||[]).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}：${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
+      const chainHtml=chain?`<details class="knob-evidence"><summary>关联代码链</summary><div style="line-height:1.9">${(chain.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}：${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
       const observed=(chain?.phases||[]).flatMap(ph=>ph.functions||[]).filter(n=>Number(n.sampleRate)>=1&&Number(n.diffFromMean)>0).sort((a,b)=>Number(b.diffFromMean)-Number(a.diffFromMean)).slice(0,3).map(n=>`${n.function}（${number(n.sampleRate)}%，Δ ${number(n.diffFromMean)} pp）`).join('、');
       const pathText=(chain?.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>`${phaseLabels[ph.phase]||ph.phase}：${(ph.functions||[]).slice(0,6).map(x=>x.function).join(' → ')}`).join('；');
       const c=d?.comparison||{}, lc=d?.relatedLabRun?.comparison||{};
@@ -158,10 +163,9 @@
         c.baseline_ms!=null&&c.tuned_ms!=null?`候选复测的只读 SQL 中位耗时 ${number(c.baseline_ms)} → ${number(c.tuned_ms)} ms`:'',
         lc.pressure_before_tps!=null&&lc.pressure_after_tps!=null?`同压实验目标业务 TPS ${number(lc.pressure_before_tps)} → ${number(lc.pressure_after_tps)}（${number((lc.tuning_gain_ratio||0)*100)}%）`:'',
       ].filter(Boolean).join('；');
-      const hypothesis=`${observed?`差分画像中 ${observed} 升高；`:''}${pathText?`源码路径为 ${pathText}。`:''}${p.reason||''}${validation?` ${validation}；`:' '}多个参数组合应用，结果只能说明与这条代码链一致，不能单独归因于 ${p.parameter}。`;
-      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设：</strong>${esc(hypothesis)}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context==='MySQL global or session variable'?'MySQL 全局/会话变量':manual.context||'—')}。</p><div style="margin-top:8px"><strong>源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
+      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设（离线）：</strong>${esc(p.semanticHypothesis||'暂无离线语意假设')}</p>${offline.length?`<div style="margin-top:6px"><strong>离线数据流 / 控制流依据：</strong>${table(['函数','关联类型','源码位置'],offline)}</div>`:''}<p style="margin:8px 0 0;line-height:1.8"><strong>本次调优解释（在线）：</strong>${esc(p.reason||'暂无')}</p><p style="margin:6px 0;line-height:1.8"><strong>在线差分证据：</strong>${observed||'暂无高信号差分函数'}${pathText?`；${pathText}`:''}</p><p style="margin:6px 0;line-height:1.8"><strong>复测与实验验证：</strong>${validation||'暂无'}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context==='MySQL global or session variable'?'MySQL 全局/会话变量':manual.context||'—')}。</p><div style="margin-top:8px"><strong>在线源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
     }).join('');
-    return `<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数，并把参数手册知识、源码关联和已生成的语意假设放在一起。</p>${cards}`;
+    return `<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数；语意假设来自离线数据流/控制流知识，在线差分、源码关联与复测结果单独列出。</p>${cards}`;
   }
 
   function renderKnowledgeBase(d){

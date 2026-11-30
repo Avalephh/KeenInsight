@@ -83,6 +83,21 @@ CODE_EXPLICIT_SYSTEM_FRAMES = frozenset({
 })
 
 
+_PARAMETER_SEMANTICS_CACHE = None
+
+
+def offline_parameter_semantics():
+    """Load the tracked offline parameter-mechanism knowledge base."""
+
+    global _PARAMETER_SEMANTICS_CACHE
+    if _PARAMETER_SEMANTICS_CACHE is None:
+        try:
+            payload = json.loads((ROOT / "mysql_parameter_semantics.json").read_text(encoding="utf-8"))
+            _PARAMETER_SEMANTICS_CACHE = payload.get("parameters", {})
+        except (OSError, ValueError):
+            _PARAMETER_SEMANTICS_CACHE = {}
+    return _PARAMETER_SEMANTICS_CACHE
+
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat()
 
@@ -668,6 +683,12 @@ class KeenInsightPortal:
         for item in (code_insight or {}).get("parameters") or []:
             if isinstance(item, dict) and item.get("parameter"):
                 chains[str(item["parameter"])] = item
+        semantics = offline_parameter_semantics()
+        offline_code = []
+        try:
+            offline_code = [row for row in self.references("code") or [] if isinstance(row, dict)]
+        except Exception:
+            offline_code = []
         parameters = []
         for parameter in changed:
             action = next((item for item in actions if str(item.get("parameter")) == parameter), {})
@@ -685,11 +706,27 @@ class KeenInsightPortal:
                     "excerpt": (row.get("source_excerpt") or {}).get("code"),
                 })
             manual_row = manual.get(parameter) or {}
+            semantic = semantics.get(parameter, {}) if isinstance(semantics, dict) else {}
+            offline_evidence = []
+            for row in offline_code:
+                if row.get("description") != parameter:
+                    continue
+                offline_evidence.append({
+                    "function": row.get("name"),
+                    "category": row.get("category"),
+                    "file": row.get("file"),
+                    "line": row.get("line"),
+                })
+                if len(offline_evidence) >= 12:
+                    break
             parameters.append({
                 "parameter": parameter,
                 "before": before,
                 "after": after,
                 "scope": "session" if parameter in (application.get("session_configuration") or {}) else "global",
+                "semanticHypothesis": semantic.get("mechanism"),
+                "semanticHypothesisEn": semantic.get("mechanismEn"),
+                "offlineEvidence": offline_evidence,
                 "reason": action.get("reason"),
                 "reasonEn": action.get("reason_en"),
                 "evidence": action.get("evidence") or [],

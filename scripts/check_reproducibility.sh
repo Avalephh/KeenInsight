@@ -42,6 +42,7 @@ required_files=(
   perf-anomaly-demo/mysql_workload.py
   perf-anomaly-demo/mysql_lab_controller.py
   perf-anomaly-demo/mysql_live_chain.py
+  perf-anomaly-demo/mysql_parameter_semantics.json
   perf-anomaly-demo/mysql_temporary_config.py
   perf-anomaly-demo/collect_mysql_shap_windows.py
   perf-anomaly-demo/precompute_function_descriptions.py

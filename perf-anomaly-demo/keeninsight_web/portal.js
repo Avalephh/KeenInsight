@@ -151,19 +151,23 @@
         `<code>${esc(r.file||'—')}:${esc(r.line||'—')}</code>`,
         r.excerpt?`<details class="knob-evidence"><summary>View source excerpt</summary>${code(r.excerpt)}</details>`:'—'
       ]);
+      const offline=(p.offlineEvidence||[]).filter(r=>r.file&&r.line).map(r=>[
+        `<strong>${esc(r.function||'—')}</strong>`,
+        esc(contextLabels[r.category]||r.category||'—'),
+        `<code>${esc(r.file||'—')}:${esc(r.line||'—')}</code>`
+      ]);
       const chain=p.codeChain;
-      const chainHtml=chain?`<details class="knob-evidence"><summary>Related code chain</summary><div style="line-height:1.9">${(chain.phases||[]).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}: ${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
+      const chainHtml=chain?`<details class="knob-evidence"><summary>Related code chain</summary><div style="line-height:1.9">${(chain.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}: ${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
       const observed=(chain?.phases||[]).flatMap(ph=>ph.functions||[]).filter(n=>Number(n.sampleRate)>=1&&Number(n.diffFromMean)>0).sort((a,b)=>Number(b.diffFromMean)-Number(a.diffFromMean)).slice(0,3).map(n=>`${n.function} (${number(n.sampleRate)}%, Δ ${number(n.diffFromMean)} pp)`).join(', ');
-      const pathText=(chain?.phases||[]).map(ph=>`${phaseLabels[ph.phase]||ph.phase}: ${(ph.functions||[]).slice(0,6).map(x=>x.function).join(' → ')}`).join('; ');
+      const pathText=(chain?.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>`${phaseLabels[ph.phase]||ph.phase}: ${(ph.functions||[]).slice(0,6).map(x=>x.function).join(' → ')}`).join('; ');
       const c=d?.comparison||{}, lc=d?.relatedLabRun?.comparison||{};
       const validation=[
         c.baseline_ms!=null&&c.tuned_ms!=null?`candidate replay median read-only SQL latency ${number(c.baseline_ms)} → ${number(c.tuned_ms)} ms`:'',
         lc.pressure_before_tps!=null&&lc.pressure_after_tps!=null?`same-pressure target business TPS ${number(lc.pressure_before_tps)} → ${number(lc.pressure_after_tps)} (${number((lc.tuning_gain_ratio||0)*100)}%)`:'',
       ].filter(Boolean).join('; ');
-      const hypothesis=`${observed?`Differential profiling showed ${observed} rising; `:''}${pathText?`the source path is ${pathText}. `:''}${p.reasonEn||p.reason||''}${validation?` ${validation}; `:' '}Because the parameters were applied together, this supports consistency with the code chain rather than isolated attribution to ${p.parameter}.`;
-      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>Semantic hypothesis:</strong> ${esc(hypothesis)}</p><p style="margin:6px 0;line-height:1.8"><strong>Parameter knowledge:</strong> type ${esc(manual.type||'—')}; default ${esc(manual.default??'—')}; range ${esc(manual.min??'—')} – ${esc(manual.max??'—')}; context ${esc(manual.context||'—')}.</p><div style="margin-top:8px"><strong>Source evidence:</strong>${source.length?table(['Function','Association','Source location','Source excerpt'],source):'No direct source evidence retained'}</div>${chainHtml}</section>`;
+      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>Semantic hypothesis (offline):</strong> ${esc(p.semanticHypothesisEn||p.semanticHypothesis||'No offline semantic hypothesis')}</p>${offline.length?`<div style="margin-top:6px"><strong>Offline data-flow / control-flow basis:</strong>${table(['Function','Association','Source location'],offline)}</div>`:''}<p style="margin:8px 0 0;line-height:1.8"><strong>Tuning explanation (online):</strong> ${esc(p.reasonEn||p.reason||'Not retained')}</p><p style="margin:6px 0;line-height:1.8"><strong>Online differential evidence:</strong> ${observed||'No high-signal differential function'}${pathText?`; ${pathText}`:''}</p><p style="margin:6px 0;line-height:1.8"><strong>Replay and experiment validation:</strong> ${validation||'Not retained'}</p><p style="margin:6px 0;line-height:1.8"><strong>Parameter knowledge:</strong> type ${esc(manual.type||'—')}; default ${esc(manual.default??'—')}; range ${esc(manual.min??'—')} – ${esc(manual.max??'—')}; context ${esc(manual.context||'—')}.</p><div style="margin-top:8px"><strong>Online source evidence:</strong>${source.length?table(['Function','Association','Source location','Source excerpt'],source):'No direct source evidence retained'}</div>${chainHtml}</section>`;
     }).join('');
-    return `<p style="margin:0 0 14px;line-height:1.8">Only the parameters actually changed in this run are shown, together with their manual knowledge, source evidence and generated semantic hypothesis.</p>${cards}`;
+    return `<p style="margin:0 0 14px;line-height:1.8">Only parameters changed in this run are shown. The semantic hypothesis comes from the offline data-flow/control-flow knowledge base; online differential evidence, source associations and replay results are listed separately.</p>${cards}`;
   }
 
   function renderKnowledgeBase(d){
