@@ -34,7 +34,7 @@ window.KeenInsightLayouts = {
                             </svg>
                             Differential Profiling Analysis
                         </div>
-                        <div class="detail-card scrollable">
+                        <div class="detail-card scrollable differential-analysis">
                             <div class="differential-profiling-container">
                                 ${v.profiling}
                             </div>

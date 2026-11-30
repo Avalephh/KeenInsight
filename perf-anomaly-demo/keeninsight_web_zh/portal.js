@@ -110,6 +110,17 @@
     return `<div class="ki-tuning-rationale">${root}${validation}<p class="ki-sample-note">以上说明由 ${esc(r.model||'gpt-6.1-sol')} 基于本次候选理由、参数证据和复测结果生成；各参数的具体调优原因已移到下方调优操作中。</p></div>`;
   }
 
+  function renderEvidenceExplanation(d){
+    const ci=d.codeInsight;
+    if(!ci||!ci.parameters?.length) return '';
+    const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
+    const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
+    const effects={read_rnd_buffer_size:'MRR 多范围读取缓冲',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB 页缓存',max_connections:'连接准入控制'};
+    const phases=(primary.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>{const nodes=ph.functions.slice(0,9);return `<div style="margin:5px 0"><span class="ki-row-meta" style="font-weight:600">${phaseLabels[ph.phase]||ph.phase}</span><div style="line-height:1.9">${nodes.map(n=>esc(n.function)).join(' → ')}${ph.functions.length>nodes.length?' → …':''}</div></div>`;}).join('');
+    const others=ci.parameters.filter(p=>p!==primary).map(p=>p.parameter).join('、');
+    return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p><p class="ki-sample-note" style="margin:4px 0">该段解释由 Function Analysis 的归并证据链生成；${others?`其他参数（${esc(others)}）作为支撑证据，`:'其他参数作为支撑证据，'}父帧、系统帧和回滚噪声不进入因果链。</p></div>`;
+  }
+
   function renderCodeInsight(ci){
     if(!ci||!ci.parameters?.length) return '';
     const fmtRate=v=>v==null?'—':number(v);
@@ -209,7 +220,8 @@
       beforeTuning_label1:'压力调优前 TPS',beforeTuning_label2:'基线 TPS',beforeTuning_label3:'实验状态',
       afterTuning_label1:'压力调优后 TPS',afterTuning_label2:'调优提升',afterTuning_label3:'调优后/基线'
     }:{};
-    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.'),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms'),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms'),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms'),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):esc(c.metric||noValidation),afterTuning_state:hasLabTps?percent(lc.recovery_ratio):tag(app.status||'not_applied')})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
+    const chainExplanation=renderEvidenceExplanation(d);
+    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:chainExplanation+(rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.')),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms'),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms'),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms'),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):esc(c.metric||noValidation),afterTuning_state:hasLabTps?percent(lc.recovery_ratio):tag(app.status||'not_applied')})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
   }
 
   async function showRunDetail(runId, incidentParam) {
