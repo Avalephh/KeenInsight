@@ -117,24 +117,21 @@
     const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
     const roleLabels={primary:'主证据链',supporting:'支撑证据链'};
     const scopeLabels={global:'全局',session:'会话'};
-    const node=n=>{
-      const location=n.file?`${n.file}${n.line?':'+n.line:''}`:'源码位置未记录';
-      return `<div class="function-item ki-clickable" data-ki-function="${esc(n.function)}" tabindex="0" role="button" aria-label="查看函数详情 ${esc(n.function)}"><div class="function-header"><div class="function-name">${esc(n.function)}</div><span class="ki-function-open">详情 ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">采样 ${fmtRate(n.sampleRate)} · Δ ${fmtDiff(n.diffFromMean)}</span></div></div></div>`;
-    };
-    const chains=ci.parameters.map(p=>{
-      const phases=(p.phases||[]).map(ph=>{
-        const nodes=(ph.functions||[]).map(node).join('');
-        return nodes?`<div style="margin:8px 0 10px"><div class="ki-row-meta" style="font-weight:600;margin-bottom:6px">${phaseLabels[ph.phase]||ph.phase}</div>${nodes}</div>`:'';
-      }).join('');
+    const pill=n=>`<span class="source-tag ki-clickable" data-ki-function="${esc(n.function)}" tabindex="0" role="button" title="${esc((n.file||'源码位置未记录')+(n.line?':'+n.line:'')+' · 采样 '+fmtRate(n.sampleRate)+' · Δ '+fmtDiff(n.diffFromMean))}">${esc(n.function)}</span>`;
+    const path=nodes=>nodes.length?nodes.map(pill).join('<span class="ki-row-meta"> → </span>'):'—';
+    const chain=p=>{
+      const phases=(p.phases||[]).filter(ph=>(ph.functions||[]).length).map((ph,i)=>`<div style="margin:7px 0"><div class="ki-row-meta" style="font-weight:600">${i+1}. ${phaseLabels[ph.phase]||ph.phase}</div><div style="line-height:2;margin-top:4px">${path(ph.functions)}</div></div>`).join('');
       const evidence=(p.sourceEvidence||[]).length?`<details class="knob-evidence"><summary>源码 / 参数证据</summary><div class="ki-row-meta">${p.sourceEvidence.map(esc).join('；')}</div></details>`:'';
-      return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${evidence}${phases}</div>`;
-    }).join('');
+      return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${phases}${evidence}</div>`;
+    };
+    const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
+    const supporting=ci.parameters.filter(p=>p!==primary);
     const labels={parentFrames:'父帧 / 入口包装',systemFrames:'系统 / 运行时 / 线程帧',rollbackNoise:'回滚 / undo 噪声',noParameterLink:'未关联到已改参数的源码函数'};
     const excluded=Object.entries(ci.excluded||{}).filter(([,v])=>v&&v.count).map(([key,v])=>{
-      const items=(v.items||[]).map(x=>`<div class="ki-row-meta">${esc(x.function)} · 采样 ${fmtRate(x.sampleRate)} · Δ ${fmtDiff(x.diffFromMean)}</div>`).join('');
-      return `<details class="knob-evidence"><summary>${labels[key]||key}（${v.count}）</summary><p class="ki-sample-note">${esc(v.reason||'')}</p>${items}</details>`;
+      const names=(v.items||[]).slice(0,4).map(x=>x.function).join('、');
+      return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>：${v.count} 个${names?'（如 '+esc(names)+'）':''}</div>`;
     }).join('');
-    return `<p class="ki-sample-note">Function Analysis 已按调用链归并：只保留能连接到已改参数的 MySQL 源码函数；父帧、系统帧、回滚噪声和未关联函数单独列出。差分函数 ${ci.rawFunctionCount||0} 个，其中 MySQL 源码函数 ${ci.sourceFunctionCount||0} 个；归并后保留 ${ci.selectedFunctionCount||0} 个证据节点。</p><div>${chains}</div>${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
+    return `<p class="ki-sample-note">从 ${ci.rawFunctionCount||0} 个原始差分函数中，按源码调用链保留 ${ci.selectedFunctionCount||0} 个与参数相关的节点；以下先展示主证据链，其他参数和排除项折叠在下方。</p>${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>其他支撑参数（${supporting.length}）</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){
@@ -161,11 +158,9 @@
     const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>系统 / 运行时 / 内核帧（${systemHot.length}）· 无 MySQL 源码</summary><p class="ki-sample-note">这些是 perf 采样到的系统调用、C/C++ 运行时、Linux 内核或后台线程帧，不是 MySQL 源码函数；展开仅在需要时查看。</p>${systemList}</details>`:'';
     const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">该告警没有差分采样结果，以下函数由运行时 perf 调用链和源码关联生成。</p>':'';
     const rawFunctions=hotList.length?hotNote+hot+systemDetails:'';
-    const rawTotal=d.truncated?.hotFunctions?.total||hotList.length;
-    const rawDetails=rawFunctions?`<details class="ki-system-frames"><summary>原始差分函数列表（当前展示 ${hotList.length}/${rawTotal}，完整列表见右上角下载）</summary>${rawFunctions}</details>`:'';
     const codeInsightHtml=renderCodeInsight(d.codeInsight);
     const functionsHtml=codeInsightHtml
-      ? codeInsightHtml+rawDetails
+      ? codeInsightHtml
       : (hotList.length?rawFunctions:empty(data.rawStatus==='skipped'
         ?'该告警被跳过：采样窗口内没有存活的业务后端，因此没有函数证据。'
         :'该告警在函数采样前中断，没有可用的函数证据。'));

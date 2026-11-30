@@ -119,24 +119,21 @@
     const phaseLabels={planner:'Source / parameter evidence',execution:'Runtime execution evidence'};
     const roleLabels={primary:'Primary evidence chain',supporting:'Supporting evidence chain'};
     const scopeLabels={global:'global',session:'session'};
-    const node=n=>{
-      const location=n.file?`${n.file}${n.line?':'+n.line:''}`:'Source location not recorded';
-      return `<div class="function-item ki-clickable" data-ki-function="${esc(n.function)}" tabindex="0" role="button" aria-label="View function details ${esc(n.function)}"><div class="function-header"><div class="function-name">${esc(n.function)}</div><span class="ki-function-open">Details ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">rate ${fmtRate(n.sampleRate)} · Δ ${fmtDiff(n.diffFromMean)}</span></div></div></div>`;
-    };
-    const chains=ci.parameters.map(p=>{
-      const phases=(p.phases||[]).map(ph=>{
-        const nodes=(ph.functions||[]).map(node).join('');
-        return nodes?`<div style="margin:8px 0 10px"><div class="ki-row-meta" style="font-weight:600;margin-bottom:6px">${phaseLabels[ph.phase]||ph.phase}</div>${nodes}</div>`:'';
-      }).join('');
+    const pill=n=>`<span class="source-tag ki-clickable" data-ki-function="${esc(n.function)}" tabindex="0" role="button" title="${esc((n.file||'Source location not recorded')+(n.line?':'+n.line:'')+' · rate '+fmtRate(n.sampleRate)+' · Δ '+fmtDiff(n.diffFromMean))}">${esc(n.function)}</span>`;
+    const path=nodes=>nodes.length?nodes.map(pill).join('<span class="ki-row-meta"> → </span>'):'—';
+    const chain=p=>{
+      const phases=(p.phases||[]).filter(ph=>(ph.functions||[]).length).map((ph,i)=>`<div style="margin:7px 0"><div class="ki-row-meta" style="font-weight:600">${i+1}. ${phaseLabels[ph.phase]||ph.phase}</div><div style="line-height:2;margin-top:4px">${path(ph.functions)}</div></div>`).join('');
       const evidence=(p.sourceEvidence||[]).length?`<details class="knob-evidence"><summary>Source / parameter evidence</summary><div class="ki-row-meta">${p.sourceEvidence.map(esc).join('; ')}</div></details>`:'';
-      return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${evidence}${phases}</div>`;
-    }).join('');
+      return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${phases}${evidence}</div>`;
+    };
+    const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
+    const supporting=ci.parameters.filter(p=>p!==primary);
     const labels={parentFrames:'Parent / entry wrappers',systemFrames:'System / runtime / thread frames',rollbackNoise:'Rollback / undo noise',noParameterLink:'Source functions without a selected parameter link'};
     const excluded=Object.entries(ci.excluded||{}).filter(([,v])=>v&&v.count).map(([key,v])=>{
-      const items=(v.items||[]).map(x=>`<div class="ki-row-meta">${esc(x.function)} · rate ${fmtRate(x.sampleRate)} · Δ ${fmtDiff(x.diffFromMean)}</div>`).join('');
-      return `<details class="knob-evidence"><summary>${labels[key]||key} (${v.count})</summary><p class="ki-sample-note">${esc(v.reason||'')}</p>${items}</details>`;
+      const names=(v.items||[]).slice(0,4).map(x=>x.function).join(', ');
+      return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>: ${v.count}${names?' (e.g. '+esc(names)+')':''}</div>`;
     }).join('');
-    return `<p class="ki-sample-note">Function Analysis is consolidated by call chain: only MySQL source functions reachable from a changed parameter are kept in the selected chains; parent, system, rollback and no-parameter-link frames are listed separately. ${ci.rawFunctionCount||0} differential functions (${ci.sourceFunctionCount||0} MySQL source functions) were reduced to ${ci.selectedFunctionCount||0} evidence nodes.</p><div>${chains}</div>${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
+    return `<p class="ki-sample-note">From ${ci.rawFunctionCount||0} raw differential functions, ${ci.selectedFunctionCount||0} parameter-linked evidence nodes remain after source-chain consolidation. The primary chain is shown first; other parameters and exclusions are collapsed below.</p>${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>Other supporting parameters (${supporting.length})</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){
@@ -163,11 +160,9 @@
     const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>System / runtime / kernel frames (${systemHot.length}) · no MySQL source</summary><p class="ki-sample-note">These are perf-sampled syscalls, C/C++ runtime, Linux kernel, or background-thread frames, not MySQL source functions. Expand only when needed.</p>${systemList}</details>`:'';
     const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">No differential profiling result was retained; these functions come from runtime perf call chains and source associations.</p>':'';
     const rawFunctions=hotList.length?hotNote+hot+systemDetails:'';
-    const rawTotal=d.truncated?.hotFunctions?.total||hotList.length;
-    const rawDetails=rawFunctions?`<details class="ki-system-frames"><summary>Raw differential function list (showing ${hotList.length}/${rawTotal}; use the full-evidence download for all rows)</summary>${rawFunctions}</details>`:'';
     const codeInsightHtml=renderCodeInsight(d.codeInsight);
     const functionsHtml=codeInsightHtml
-      ? codeInsightHtml+rawDetails
+      ? codeInsightHtml
       : (hotList.length?rawFunctions:empty(data.rawStatus==='skipped'
         ?'This alert was skipped because no active workload backend existed in the sampling window; no function evidence is available.'
         :'This alert stopped before function sampling; no function evidence is available.'));
