@@ -267,17 +267,6 @@
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
         }
 
-        .middle-section .detail-section {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .middle-section .detail-section > .detail-card.scrollable:last-child {
-            flex: 1 1 auto;
-            min-height: 0;
-            max-height: none;
-        }
-
         /* 顶部区域（1和2）的特殊样式 - 标题和内容在一行 */
         .detail-section.top-layout {
             display: grid;
@@ -326,19 +315,23 @@
         }
 
         .detail-card.scrollable.shap-analysis {
-            max-height: 300px;
+            height: 220px;
+            max-height: 220px;
         }
 
         .detail-card.scrollable.differential-analysis {
+            height: 480px;
             max-height: 480px;
         }
 
         .detail-card.scrollable.function-analysis {
-            max-height: 480px;
+            height: 340px;
+            max-height: 340px;
         }
 
         .detail-card.scrollable.explanation-analysis {
-            max-height: 300px;
+            height: 360px;
+            max-height: 360px;
         }
 
         /* 信息网格 - 4列（触发规则） */
@@ -1051,8 +1044,8 @@
             </main>
         </div>
     </div>
-    <script src="original-layouts.js?v=20261130g" defer></script>
-    <script src="portal.js?v=20261130g" defer></script>
+    <script src="original-layouts.js?v=20261130i" defer></script>
+    <script src="portal.js?v=20261130i" defer></script>
     <script src="portal-zh.js?v=22" defer></script>
 </body>
 </html>
