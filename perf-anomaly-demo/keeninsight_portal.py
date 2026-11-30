@@ -630,6 +630,89 @@ class KeenInsightPortal:
             "excluded": excluded,
         }
 
+    def _parameter_knowledge(self, rationale, application, source, code_insight):
+        """Knowledge retrieved for the parameters actually changed in this run."""
+        if str(getattr(self.bridge.args, "dbms", "postgresql")).lower() not in {"mysql", "mariadb"}:
+            return None
+        rationale = rationale or {}
+        actions = [item for item in rationale.get("actions") or [] if isinstance(item, dict)]
+        requested = application.get("requested_configuration") or {}
+        pre = application.get("pre_settings") or {}
+        changed = []
+        for action in actions:
+            parameter = str(action.get("parameter") or "")
+            if parameter and parameter not in changed:
+                changed.append(parameter)
+        if not changed:
+            for parameter, value in requested.items():
+                before = pre.get(parameter)
+                if isinstance(before, dict):
+                    before = before.get("setting")
+                if str(before) != str(value):
+                    changed.append(parameter)
+        if not changed:
+            return None
+        try:
+            manual = {str(row.get("id")): row for row in self.references("manual") or []
+                      if isinstance(row, dict) and row.get("id")}
+        except Exception:
+            manual = {}
+        source_rows = {}
+        for row in source.get("static_parameter_evidence") or []:
+            if not isinstance(row, dict):
+                continue
+            parameter = str(row.get("knob_name") or "")
+            if parameter:
+                source_rows.setdefault(parameter, []).append(row)
+        chains = {}
+        for item in (code_insight or {}).get("parameters") or []:
+            if isinstance(item, dict) and item.get("parameter"):
+                chains[str(item["parameter"])] = item
+        parameters = []
+        for parameter in changed:
+            action = next((item for item in actions if str(item.get("parameter")) == parameter), {})
+            before = action.get("before", pre.get(parameter))
+            if isinstance(before, dict):
+                before = before.get("setting")
+            after = action.get("after", requested.get(parameter))
+            rows = []
+            for row in source_rows.get(parameter) or []:
+                rows.append({
+                    "function": row.get("function"),
+                    "context": row.get("context"),
+                    "file": row.get("file"),
+                    "line": row.get("line"),
+                    "excerpt": (row.get("source_excerpt") or {}).get("code"),
+                })
+            manual_row = manual.get(parameter) or {}
+            parameters.append({
+                "parameter": parameter,
+                "before": before,
+                "after": after,
+                "scope": "session" if parameter in (application.get("session_configuration") or {}) else "global",
+                "reason": action.get("reason"),
+                "reasonEn": action.get("reason_en"),
+                "evidence": action.get("evidence") or [],
+                "manual": {
+                    "content": manual_row.get("content"),
+                    "type": manual_row.get("type"),
+                    "default": manual_row.get("default"),
+                    "min": manual_row.get("min"),
+                    "max": manual_row.get("max"),
+                    "unit": manual_row.get("unit"),
+                    "context": manual_row.get("context"),
+                },
+                "sourceEvidence": rows,
+                "codeChain": chains.get(parameter),
+            })
+        return {
+            "rootCause": rationale.get("root_cause"),
+            "rootCauseEn": rationale.get("root_cause_en"),
+            "validation": rationale.get("validation"),
+            "validationEn": rationale.get("validation_en"),
+            "parameters": parameters,
+        }
+
     def function_details(self, name):
         name = str(name or "").strip()
         if not name or len(name) > 200:
@@ -830,6 +913,9 @@ class KeenInsightPortal:
         code_insight = self._code_insight(
             raw_key_functions, hot_functions, source, application, tuning_rationale, match,
         )
+        parameter_knowledge = self._parameter_knowledge(
+            tuning_rationale, application, source, code_insight,
+        )
         record.update({
                        "detailAnalysis": {
                            "triggeredRule": {"name": row.get("alert_name"), "actual": alert.get("value"),
@@ -839,6 +925,7 @@ class KeenInsightPortal:
                            "differentialProfiling": compare or None,
                            "shapAnalysis": shap_analysis,
                            "codeInsight": code_insight,
+                           "parameterKnowledge": parameter_knowledge,
                            "hotFunctions": hot_functions,
                            "hotFunctionsDerived": derived_hot_functions,
                            "knobs": candidate_knobs,

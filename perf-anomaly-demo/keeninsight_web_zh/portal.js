@@ -137,7 +137,27 @@
     return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p></div>`;
   }
 
+  function renderParameterKnowledge(pk){
+    const contextLabels={data_flow:'数据流',control_flow:'控制流'};
+    const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
+    const scopeLabels={global:'全局',session:'会话'};
+    const cards=(pk.parameters||[]).map(p=>{
+      const manual=p.manual||{};
+      const source=(p.sourceEvidence||[]).map(r=>[
+        `<strong>${esc(r.function||'—')}</strong>`,
+        esc(contextLabels[r.context]||r.context||'—'),
+        `<code>${esc(r.file||'—')}:${esc(r.line||'—')}</code>`,
+        r.excerpt?`<details class="knob-evidence"><summary>查看源码片段</summary>${code(r.excerpt)}</details>`:'—'
+      ]);
+      const chain=p.codeChain;
+      const chainHtml=chain?`<details class="knob-evidence"><summary>关联代码链</summary><div style="line-height:1.9">${(chain.phases||[]).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}：${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
+      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设：</strong>${esc(p.reason||'暂无')}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context||'—')}。</p><div style="margin-top:8px"><strong>源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
+    }).join('');
+    return `<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数，并把参数手册知识、源码关联和已生成的语意假设放在一起。</p>${cards}`;
+  }
+
   function renderKnowledgeBase(d){
+    if(d.parameterKnowledge?.parameters?.length) return renderParameterKnowledge(d.parameterKnowledge);
     const rows=(d.functionCodeExamples||[]).filter(row=>row&&typeof row==='object');
     if(!rows.length) return empty('暂无源码证据');
     const changed=new Set(((d.tuningRationale||{}).actions||[]).map(a=>String(a.parameter||'')));
