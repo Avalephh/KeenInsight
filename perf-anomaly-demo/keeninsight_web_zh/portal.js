@@ -58,7 +58,7 @@
     else actions.appendChild(languageLink);
   }
   actions.insertAdjacentHTML('beforeend','<button class="btn btn-default ki-button" id="ki-export">Export JSON</button>');
-  header.insertAdjacentHTML('afterend','<div class="ki-live-meta"><span id="ki-updated">Connecting…</span><span>Live records · 24 h history</span></div><div class="ki-banner" id="ki-error" role="alert"></div>');
+  header.insertAdjacentHTML('afterend','<div class="ki-live-meta"><span id="ki-updated">Connecting…</span><span>Live records · 7-day history</span></div><div class="ki-banner" id="ki-error" role="alert"></div>');
   const disabled=(node,why='Read-only: no management API is connected')=>{node.disabled=true;node.setAttribute('aria-disabled','true');node.title=why;};
   root.querySelectorAll('button').forEach(b=>{if(/^(Upload|Add Host|Batch Start|Batch Stop|\+ New Rule)$/.test(b.textContent.trim()))disabled(b);});
   root.querySelectorAll('.view-btn:not(.active),.custom-checkbox').forEach(b=>disabled(b));

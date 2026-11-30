@@ -393,7 +393,7 @@
         "Total": "共",
         "records": "条记录",
         "Connecting…": "正在连接…",
-        "Live records · 24 h history": "实时记录 · 24 小时历史",
+        "Live records · 7-day history": "实时记录 · 7 天历史",
         "Updated": "更新于",
         "Disconnected": "已断开",
         "Read-only: no management API is connected": "只读：未连接管理 API",
@@ -596,7 +596,7 @@
     [/Total (\d+) records/gi, '共 $1 条记录'],
     [/Updated (.*)/gi, '更新于 $1'],
     [/Refresh failed: (.*)/gi, '刷新失败：$1'],
-    [/Live records · 24 h history/gi, '实时记录 · 24 小时历史'],
+    [/Live records · 24 h history/gi, '实时记录 · 7 天历史'],
     [/Connecting…/gi, '正在连接…'],
     [/Disconnected/gi, '已断开'],
   ];

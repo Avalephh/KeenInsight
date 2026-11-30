@@ -13,7 +13,7 @@ exec /usr/bin/python3 /root/new/perf-anomaly-demo/sysinsight_dream_bridge.py \
   --http-listen 0.0.0.0 --http-port 8006 --http-port-zh 8007 --http-port-zh-lab 8008 \
   --public-host 123.56.83.97 --poll-interval 5 --stats-limit 300 --active-limit 100 \
   --slow-limit 10 --slow-mean-ms 10000 --slow-max-ms 10000 \
-  --sample-retention-days 1 --sample-max-rows 500000 \
+  --sample-retention-days 7 --sample-max-rows 500000 \
   --sample-maintenance-interval 900 --sample-maintenance-batch 50000 \
   --sysinsight-chain-timeout 1800 --sysinsight-api-timeout 1200 \
   --sysinsight-perf-seconds 10 --sysinsight-perf-frequency 300 \

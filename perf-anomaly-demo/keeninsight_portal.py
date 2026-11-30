@@ -273,7 +273,7 @@ class KeenInsightPortal:
                          "alerts": "incidents + keeninsight_evidence"}.get(
                              key, "versioned repository assets")}
             for key, (page, desc) in CATEGORIES.items()],
-            "retention": {"runtimeHours": 24, "activeEvidenceRetained": True,
+            "retention": {"runtimeHours": 168, "activeEvidenceRetained": True,
                           "referenceAssets": "version controlled"},
             "unknownMeasurements": None,
             "alertFields": ["id", "time", "host", "cluster", "reason", "severity", "status", "rawStatus",
