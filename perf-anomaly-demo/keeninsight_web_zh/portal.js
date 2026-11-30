@@ -110,6 +110,33 @@
     return `<div class="ki-tuning-rationale">${root}${validation}<p class="ki-sample-note">以上说明由 ${esc(r.model||'gpt-6.1-sol')} 基于本次候选理由、参数证据和复测结果生成；各参数的具体调优原因已移到下方调优操作中。</p></div>`;
   }
 
+  function renderCodeInsight(ci){
+    if(!ci||!ci.parameters?.length) return '';
+    const fmtRate=v=>v==null?'—':number(v);
+    const fmtDiff=v=>v==null?'—':`${Number(v)>=0?'+':''}${number(v)} pp`;
+    const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
+    const roleLabels={primary:'主证据链',supporting:'支撑证据链'};
+    const scopeLabels={global:'全局',session:'会话'};
+    const node=n=>{
+      const location=n.file?`${n.file}${n.line?':'+n.line:''}`:'源码位置未记录';
+      return `<div class="function-item ki-clickable" data-ki-function="${esc(n.function)}" tabindex="0" role="button" aria-label="查看函数详情 ${esc(n.function)}"><div class="function-header"><div class="function-name">${esc(n.function)}</div><span class="ki-function-open">详情 ›</span></div><div class="function-info-row"><div class="function-meta">${esc(location)}</div><div class="function-sources"><span class="source-tag">采样 ${fmtRate(n.sampleRate)} · Δ ${fmtDiff(n.diffFromMean)}</span></div></div></div>`;
+    };
+    const chains=ci.parameters.map(p=>{
+      const phases=(p.phases||[]).map(ph=>{
+        const nodes=(ph.functions||[]).map(node).join('');
+        return nodes?`<div style="margin:8px 0 10px"><div class="ki-row-meta" style="font-weight:600;margin-bottom:6px">${phaseLabels[ph.phase]||ph.phase}</div>${nodes}</div>`:'';
+      }).join('');
+      const evidence=(p.sourceEvidence||[]).length?`<details class="knob-evidence"><summary>源码 / 参数证据</summary><div class="ki-row-meta">${p.sourceEvidence.map(esc).join('；')}</div></details>`:'';
+      return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${evidence}${phases}</div>`;
+    }).join('');
+    const labels={parentFrames:'父帧 / 入口包装',systemFrames:'系统 / 运行时 / 线程帧',rollbackNoise:'回滚 / undo 噪声',noParameterLink:'未关联到已改参数的源码函数'};
+    const excluded=Object.entries(ci.excluded||{}).filter(([,v])=>v&&v.count).map(([key,v])=>{
+      const items=(v.items||[]).map(x=>`<div class="ki-row-meta">${esc(x.function)} · 采样 ${fmtRate(x.sampleRate)} · Δ ${fmtDiff(x.diffFromMean)}</div>`).join('');
+      return `<details class="knob-evidence"><summary>${labels[key]||key}（${v.count}）</summary><p class="ki-sample-note">${esc(v.reason||'')}</p>${items}</details>`;
+    }).join('');
+    return `<p class="ki-sample-note">Function Analysis 已按调用链归并：只保留能连接到已改参数的 MySQL 源码函数；父帧、系统帧、回滚噪声和未关联函数单独列出。差分函数 ${ci.rawFunctionCount||0} 个，其中 MySQL 源码函数 ${ci.sourceFunctionCount||0} 个；归并后保留 ${ci.selectedFunctionCount||0} 个证据节点。</p><div>${chains}</div>${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
+  }
+
   function alertDetail(data){
     const d=data.detailAnalysis||{},rule=d.triggeredRule||{},app=d.application||{},c=d.comparison||{};
     const rules=`<div style="background:#f7f8fa;padding:16px;border-radius:6px"><div style="font-size:12px;color:#86909c;margin-bottom:8px">${shown(rule.name)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${[['Host',shown(data.host)],['Actual value',shown(rule.actual)],['Trigger state (historical)',tag(rule.state||'not_retained')],['Workflow status',tag(data.rawStatus)]].map(([k,v])=>`<div><div style="font-size:11px;color:#86909c">${k}</div><div style="font-size:14px;font-weight:600;color:#282f38">${v}</div></div>`).join('')}</div></div>`;
@@ -133,9 +160,15 @@
     const systemList=systemHot.slice(0,100).map(renderHot).join('');
     const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>系统 / 运行时 / 内核帧（${systemHot.length}）· 无 MySQL 源码</summary><p class="ki-sample-note">这些是 perf 采样到的系统调用、C/C++ 运行时、Linux 内核或后台线程帧，不是 MySQL 源码函数；展开仅在需要时查看。</p>${systemList}</details>`:'';
     const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">该告警没有差分采样结果，以下函数由运行时 perf 调用链和源码关联生成。</p>':'';
-    const functionsHtml=hotList.length?hotNote+hot+systemDetails:empty(data.rawStatus==='skipped'
-      ?'该告警被跳过：采样窗口内没有存活的业务后端，因此没有函数证据。'
-      :'该告警在函数采样前中断，没有可用的函数证据。');
+    const rawFunctions=hotList.length?hotNote+hot+systemDetails:'';
+    const rawTotal=d.truncated?.hotFunctions?.total||hotList.length;
+    const rawDetails=rawFunctions?`<details class="ki-system-frames"><summary>原始差分函数列表（当前展示 ${hotList.length}/${rawTotal}，完整列表见右上角下载）</summary>${rawFunctions}</details>`:'';
+    const codeInsightHtml=renderCodeInsight(d.codeInsight);
+    const functionsHtml=codeInsightHtml
+      ? codeInsightHtml+rawDetails
+      : (hotList.length?rawFunctions:empty(data.rawStatus==='skipped'
+        ?'该告警被跳过：采样窗口内没有存活的业务后端，因此没有函数证据。'
+        :'该告警在函数采样前中断，没有可用的函数证据。'));
     const backfillNote=d.backfillGenerated?'<p class="ki-sample-note">该告警的差分画像、SHAP 和函数分析由保留的 perf 数据事后生成；调优候选与前后对比仍以原始流程记录为准。</p>':'';
     const interrupted=d.backfillGenerated||(d.stages||[]).some(s=>['running','failed'].includes(String(s.status)));
     const normalizeKnob=v=>{

@@ -210,3 +210,68 @@ class EnglishMirrorTests(unittest.TestCase):
             self.assertEqual(payload["uid"], name[:-5])
             self.assertFalse(any("一" <= char <= "鿿"
                                  for char in json.dumps(payload, ensure_ascii=False)))
+
+
+class MySQLCodeInsightTests(unittest.TestCase):
+    def test_consolidation_excludes_parent_system_and_rollback_frames(self):
+        from types import SimpleNamespace
+        portal = object.__new__(KeenInsightPortal)
+        portal.bridge = SimpleNamespace(args=SimpleNamespace(dbms="mysql"))
+        import threading
+        portal._function_locations_lock = threading.RLock()
+        portal._function_locations = {}
+        portal._function_locations_root = None
+        hot = [
+            {"Function": "JOIN::optimize", "Sample Rate": 9.1, "Diff From Mean": 7.4,
+             "SourceFile": "sql/sql_optimizer.cc", "SourceLine": 337},
+            {"Function": "check_quick_select", "Sample Rate": 5.0, "Diff From Mean": 1.6,
+             "SourceFile": "sql/range_optimizer/index_range_scan_plan.cc", "SourceLine": 568},
+            {"Function": "IndexRangeScanIterator::Read", "Sample Rate": 4.7, "Diff From Mean": 1.0,
+             "SourceFile": "sql/range_optimizer/index_range_scan.cc", "SourceLine": 359},
+            {"Function": "handler::multi_range_read_next", "Sample Rate": 4.7, "Diff From Mean": 1.0,
+             "SourceFile": "sql/handler.cc", "SourceLine": 6438},
+            {"Function": "do_command", "Sample Rate": 78.0, "Diff From Mean": 9.0},
+            {"Function": "start_thread", "Sample Rate": 78.0, "Diff From Mean": 9.0},
+            {"Function": "trx_rollback_for_mysql", "Sample Rate": 6.6, "Diff From Mean": 3.8},
+            {"Function": "row_ext_create_func", "Sample Rate": 7.5, "Diff From Mean": 4.7},
+        ]
+        source = {
+            "static_parameter_evidence": [{
+                "knob_name": "read_rnd_buffer_size", "function": "check_quick_select",
+                "file": "sql/range_optimizer/index_range_scan_plan.cc", "line": 568,
+                "context": "data_flow",
+            }],
+            "runtime_call_chains": [{
+                "samples": 100,
+                "frames": ["connection", "start_thread", "do_command",
+                           "Sql_cmd_update::execute_inner", "IndexRangeScanIterator::Read",
+                           "handler::multi_range_read_next", "handler::ha_index_read_map",
+                           "ha_innobase::index_read", "row_search_mvcc"],
+            }],
+        }
+        application = {
+            "requested_configuration": {"read_rnd_buffer_size": 393344},
+            "pre_settings": {"read_rnd_buffer_size": "262144"},
+            "session_configuration": {"read_rnd_buffer_size": 393344},
+        }
+        rationale = {"actions": [{
+            "parameter": "read_rnd_buffer_size", "before": "262144", "after": "393344",
+            "evidence": ["check_quick_select (sql/range_optimizer/index_range_scan_plan.cc:568)"],
+        }]}
+        match = {"matched_knob": [{
+            "knob_name": "read_rnd_buffer_size",
+            "data_flow_functions": ["check_quick_select"],
+            "control_flow_functions": [],
+        }]}
+        result = portal._code_insight(hot, hot, source, application, rationale, match)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["parameters"][0]["parameter"], "read_rnd_buffer_size")
+        names = {node["function"] for phase in result["parameters"][0]["phases"]
+                 for node in phase["functions"]}
+        self.assertIn("check_quick_select", names)
+        self.assertIn("IndexRangeScanIterator::Read", names)
+        self.assertNotIn("do_command", names)
+        self.assertNotIn("start_thread", names)
+        self.assertNotIn("trx_rollback_for_mysql", names)
+        self.assertIn("do_command", [x["function"] for x in result["excluded"]["parentFrames"]["items"]])
+        self.assertIn("trx_rollback_for_mysql", [x["function"] for x in result["excluded"]["rollbackNoise"]["items"]])

@@ -37,6 +37,51 @@ CATEGORIES = {
     "manual": ("manual.html", "Parameter descriptions, unit, context, defaults and limits"),
 }
 
+# Function Analysis consolidation.  Parent frames are useful context in a
+# folded perf stack, but they are not independent causes: their samples already
+# include their children.  These are the command/entry wrappers removed from
+# the selected evidence chains (the raw function list remains available).
+CODE_PARENT_FUNCTIONS = frozenset({
+    "do_command", "dispatch_command", "dispatch_sql_command", "mysql_execute_command",
+    "Sql_cmd_dml::execute", "Sql_cmd_dml::execute_inner",
+    "Sql_cmd_update::execute_inner", "Sql_cmd_update::update_single_table",
+    "Query_expression::execute", "Query_expression::optimize", "Query_block::optimize",
+})
+CODE_PARAMETER_HINTS = {
+    "innodb_buffer_pool_size": {
+        "planner": ["buf_LRU_get_free_block", "buf_flush_sync_all_buf_pools",
+                    "buf_read_page_background"],
+        "execution": ["buf_page_get_gen", "Buf_fetch<Buf_fetch_normal>::single_page",
+                      "buf_read_page_background", "buf_flush_do_batch", "buf_LRU_free_page",
+                      "ha_innobase::index_read", "row_search_mvcc"],
+    },
+    "read_rnd_buffer_size": {
+        "planner": ["JOIN::optimize", "JOIN::make_join_plan", "JOIN::estimate_rowcount",
+                    "check_quick_select", "get_key_scans_params"],
+        "execution": ["IndexRangeScanIterator::Read", "handler::ha_multi_range_read_next",
+                      "handler::multi_range_read_next", "ha_innobase::read_range_first",
+                      "handler::read_range_first", "handler::ha_index_read_map",
+                      "ha_innobase::index_read", "row_search_mvcc",
+                      "btr_cur_search_to_nth_level"],
+    },
+    "join_buffer_size": {
+        "planner": ["JOIN::optimize", "JOIN::make_join_plan", "CreateIteratorFromAccessPath"],
+        "execution": ["NestedLoopIterator::Read", "EQRefIterator::Read",
+                      "CreateIteratorFromAccessPath", "IndexRangeScanIterator::Read"],
+    },
+    "max_connections": {
+        "planner": ["Per_thread_connection_handler::block_until_new_connection"],
+        "execution": ["Per_thread_connection_handler::block_until_new_connection",
+                      "do_command"],
+    },
+}
+CODE_ROLLBACK_RE = re.compile(r"(?:^|::|_)(?:trx_roll|rollback|undo|roll_)|MYSQL_BIN_LOG::rollback", re.I)
+CODE_EXPLICIT_SYSTEM_FRAMES = frozenset({
+    "connection", "start_thread", "pfs_set_thread_vc", "MYSQLparse",
+    "MYSQLlex", "__libc_start_main", "entry_SYSCALL_64_after_hwframe",
+    "do_syscall_64", "schedule", "__sched_text_start", "ib_pg_flush_co",
+})
+
 
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat()
@@ -327,6 +372,264 @@ class KeenInsightPortal:
                 excluded += 1
         return kept, excluded
 
+    def _node_from_evidence(self, name, phase, hot_by_name, source_by_name):
+        hot = hot_by_name.get(name) or {}
+        source_row = source_by_name.get(name) or {}
+        file_name = hot.get("SourceFile") or source_row.get("file")
+        line = hot.get("SourceLine") or source_row.get("line")
+        if not file_name:
+            location, _ = location_for_symbol(self._function_location_index(), name)
+            if isinstance(location, dict):
+                file_name = location.get("file")
+                line = location.get("line")
+        sample = hot.get("Sample Rate")
+        diff = hot.get("Diff From Mean")
+        return {
+            "function": name,
+            "phase": phase,
+            "sampleRate": sample,
+            "diffFromMean": diff,
+            "file": file_name,
+            "line": line,
+            "evidence": hot.get("Evidence") or source_row.get("context") or "source_association",
+            "source": "perf+source" if hot and source_row else ("perf" if hot else "source"),
+        }
+
+    @staticmethod
+    def _node_sort_key(item):
+        try:
+            return -float(item.get("sampleRate") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def _code_insight(self, raw_functions, hot_functions, source, application, rationale, match):
+        """Consolidate noisy folded-stack rows into parameter-oriented chains.
+
+        The raw Function Analysis list is intentionally retained by the UI, but
+        it is a poor causal view: folded perf rows include command parents,
+        background threads, system frames and the demo's rollback cleanup.  This
+        view keeps only source-locatable functions that lie on a chain toward a
+        changed, whitelisted parameter, and reports the excluded groups.
+        """
+
+        if str(getattr(self.bridge.args, "dbms", "postgresql")).lower() not in {"mysql", "mariadb"}:
+            return None
+        raw_functions = [item for item in (raw_functions or []) if isinstance(item, dict)]
+        hot_functions = [item for item in (hot_functions or []) if isinstance(item, dict)]
+        hot_by_name = {str(item.get("Function")): item for item in hot_functions if item.get("Function")}
+        raw_by_name = {str(item.get("Function")): item for item in raw_functions if item.get("Function")}
+        source_rows = source.get("static_parameter_evidence") or []
+        source_by_param = {}
+        source_by_name = {}
+        for row in source_rows:
+            if not isinstance(row, dict):
+                continue
+            parameter = str(row.get("knob_name") or "")
+            function = str(row.get("function") or "")
+            if parameter and function:
+                source_by_param.setdefault(parameter, []).append(row)
+                source_by_name.setdefault(function, row)
+        matched_by_param = {}
+        match_by_name = {}
+        for row in (match or {}).get("matched_knob") or []:
+            if not isinstance(row, dict):
+                continue
+            parameter = str(row.get("knob_name") or "")
+            functions = list(row.get("data_flow_functions") or []) + list(row.get("control_flow_functions") or [])
+            if parameter and functions:
+                matched_by_param.setdefault(parameter, []).extend(str(item) for item in functions if item)
+            for function in functions:
+                if function:
+                    match_by_name.setdefault(str(function), {
+                        "function": str(function), "context": "matched_knob",
+                        "knob_name": parameter,
+                    })
+        source_by_name = {**match_by_name, **source_by_name}
+
+        actions = [item for item in (rationale or {}).get("actions") or [] if isinstance(item, dict)]
+        requested = application.get("requested_configuration") or {}
+        pre = application.get("pre_settings") or {}
+
+        def setting_value(value):
+            return value.get("setting") if isinstance(value, dict) else value
+
+        runtime_chains = source.get("runtime_call_chains") or []
+        changed = []
+        for action in actions:
+            parameter = str(action.get("parameter") or "")
+            if parameter and parameter not in changed:
+                changed.append(parameter)
+        if not changed:
+            for parameter, value in requested.items():
+                before = pre.get(parameter)
+                if isinstance(before, dict):
+                    before = before.get("setting")
+                if str(before) != str(value):
+                    changed.append(parameter)
+        parameter_chains = []
+        selected_names = set()
+        for parameter in changed:
+            hints = CODE_PARAMETER_HINTS.get(parameter, {})
+            rows = source_by_param.get(parameter) or []
+            matched_functions = matched_by_param.get(parameter) or []
+            source_evidence = []
+            for row in rows:
+                function = row.get("function")
+                if function:
+                    location = row.get("file") or ""
+                    line = row.get("line")
+                    source_evidence.append("{}{}".format(function, " ({}:{})".format(location, line) if location and line else ""))
+            if not source_evidence:
+                source_evidence = next(
+                    (list(action.get("evidence") or []) for action in actions
+                     if str(action.get("parameter")) == parameter), []
+                )
+            if not source_evidence:
+                for function in matched_functions:
+                    location, _ = location_for_symbol(self._function_location_index(), function)
+                    if isinstance(location, dict):
+                        source_evidence.append("{} ({}:{})".format(
+                            function, location.get("file"), location.get("line")))
+                    else:
+                        source_evidence.append("{} (source association)".format(function))
+
+            planner_names = []
+            for name in list(hints.get("planner") or []) + [str(row.get("function")) for row in rows] + matched_functions:
+                if name and name not in planner_names:
+                    planner_names.append(name)
+            planner_nodes = []
+            for name in planner_names:
+                if (name in CODE_PARENT_FUNCTIONS or name in CODE_EXPLICIT_SYSTEM_FRAMES
+                        or name.startswith("std::") or CODE_ROLLBACK_RE.search(name)):
+                    continue
+                scope = missing_symbol_scope(name)
+                if scope in {"kernel", "runtime", "thread", "generated"}:
+                    continue
+                if name not in hot_by_name and name not in source_by_name:
+                    continue
+                node = self._node_from_evidence(name, "planner", hot_by_name, source_by_name)
+                if node not in planner_nodes:
+                    planner_nodes.append(node)
+                    selected_names.add(name)
+
+            execution_hints = set(hints.get("execution") or []) | set(matched_functions)
+            execution_hints |= {str(row.get("function")) for row in rows if row.get("function")}
+            best_chain = None
+            best_score = -1
+            for chain in runtime_chains:
+                frames = [str(item) for item in (chain.get("frames") or []) if item]
+                score = sum(5 for frame in frames if frame in execution_hints)
+                score += sum(1 for frame in frames if frame in source_by_name)
+                if score > best_score:
+                    best_chain = chain
+                    best_score = score
+            execution_nodes = []
+            if best_chain and best_score > 0:
+                started = False
+                for frame in best_chain.get("frames") or []:
+                    name = str(frame)
+                    if (not name or name in CODE_EXPLICIT_SYSTEM_FRAMES
+                            or name.startswith("std::") or CODE_ROLLBACK_RE.search(name)):
+                        continue
+                    if started and name in CODE_PARENT_FUNCTIONS:
+                        # A command/entry wrapper below the first matching
+                        # frame starts a different call subtree; do not append
+                        # the whole query stack to a connection/buffer chain.
+                        break
+                    if name in CODE_PARENT_FUNCTIONS:
+                        continue
+                    scope = missing_symbol_scope(name)
+                    if scope in {"kernel", "runtime", "thread", "generated"}:
+                        continue
+                    if not started:
+                        if name not in execution_hints:
+                            continue
+                        started = True
+                    if name not in hot_by_name and name not in source_by_name and name not in execution_hints:
+                        continue
+                    if name in {item["function"] for item in planner_nodes}:
+                        continue
+                    node = self._node_from_evidence(name, "execution", hot_by_name, source_by_name)
+                    if node not in execution_nodes:
+                        execution_nodes.append(node)
+                        selected_names.add(name)
+            if not execution_nodes:
+                for name in hints.get("execution") or []:
+                    if name in CODE_PARENT_FUNCTIONS or CODE_ROLLBACK_RE.search(name):
+                        continue
+                    if name in {item["function"] for item in planner_nodes}:
+                        continue
+                    if name not in hot_by_name and name not in source_by_name:
+                        continue
+                    node = self._node_from_evidence(name, "execution", hot_by_name, source_by_name)
+                    if node not in execution_nodes:
+                        execution_nodes.append(node)
+                        selected_names.add(name)
+            if not planner_nodes and not execution_nodes:
+                continue
+            action = next((item for item in actions if str(item.get("parameter")) == parameter), {})
+            parameter_chains.append({
+                "parameter": parameter,
+                "before": action.get("before", setting_value(pre.get(parameter))),
+                "after": action.get("after", setting_value(requested.get(parameter))),
+                "scope": "session" if parameter in (application.get("session_configuration") or {}) else "global",
+                "sourceEvidence": source_evidence,
+                "phases": [
+                    {"phase": "planner", "functions": planner_nodes},
+                    {"phase": "execution", "functions": execution_nodes},
+                ],
+                "score": len(planner_nodes) + len(execution_nodes) + 2 * len(source_evidence),
+            })
+        if not parameter_chains:
+            return None
+        primary = max(parameter_chains, key=lambda item: item.get("score", 0))
+        for item in parameter_chains:
+            item["role"] = "primary" if item is primary else "supporting"
+            item.pop("score", None)
+
+        excluded = {
+            "parentFrames": {"reason": "command/entry wrappers; their samples include child frames", "items": []},
+            "systemFrames": {"reason": "kernel, runtime, generated or background-thread frames", "items": []},
+            "rollbackNoise": {"reason": "demo transaction rollback / undo cleanup path", "items": []},
+            "noParameterLink": {"reason": "source function without a selected parameter path in this incident", "items": []},
+        }
+        seen_excluded = set()
+        candidates = raw_functions or hot_functions
+        for item in candidates:
+            name = str(item.get("Function") or "")
+            if not name or name in selected_names or name in seen_excluded:
+                continue
+            seen_excluded.add(name)
+            scope = item.get("SourceScope") or missing_symbol_scope(name)
+            if name in CODE_PARENT_FUNCTIONS:
+                group = "parentFrames"
+            elif (name in CODE_EXPLICIT_SYSTEM_FRAMES or name.startswith("std::")
+                  or scope in {"kernel", "runtime", "thread", "generated"}):
+                group = "systemFrames"
+            elif CODE_ROLLBACK_RE.search(name):
+                group = "rollbackNoise"
+            else:
+                group = "noParameterLink"
+            excluded[group]["items"].append({
+                "function": name,
+                "sampleRate": item.get("Sample Rate"),
+                "diffFromMean": item.get("Diff From Mean"),
+                "scope": scope,
+            })
+        for group in excluded.values():
+            total = len(group["items"])
+            group["items"] = sorted(group["items"], key=self._node_sort_key)[:15]
+            group["count"] = total
+        return {
+            "status": "completed",
+            "method": "call-chain consolidation; parent/system/rollback frames excluded from selected chains",
+            "rawFunctionCount": len(raw_functions or hot_functions),
+            "sourceFunctionCount": len(hot_functions),
+            "selectedFunctionCount": len(selected_names),
+            "parameters": parameter_chains,
+            "excluded": excluded,
+        }
+
     def function_details(self, name):
         name = str(name or "").strip()
         if not name or len(name) > 200:
@@ -524,6 +827,9 @@ class KeenInsightPortal:
                 application.setdefault("whitelist", sorted(DYNAMIC_GLOBAL | SESSION_VARIABLES))
             except Exception:
                 pass
+        code_insight = self._code_insight(
+            raw_key_functions, hot_functions, source, application, tuning_rationale, match,
+        )
         record.update({
                        "detailAnalysis": {
                            "triggeredRule": {"name": row.get("alert_name"), "actual": alert.get("value"),
@@ -532,6 +838,7 @@ class KeenInsightPortal:
                            "runtimeData": {"host": runtime_host, "database": runtime_database},
                            "differentialProfiling": compare or None,
                            "shapAnalysis": shap_analysis,
+                           "codeInsight": code_insight,
                            "hotFunctions": hot_functions,
                            "hotFunctionsDerived": derived_hot_functions,
                            "knobs": candidate_knobs,

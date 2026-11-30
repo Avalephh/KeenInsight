@@ -58,9 +58,9 @@ window.KeenInsightLayouts = {
                                 <circle cx="24" cy="24" r="16"/>
                                 <path d="M18 20l6 4 6-4M18 28l6 4 6-4"/>
                             </svg>
-                            Function Analysis
+                            Function Analysis / Code Insight
                         </div>
-                        <div class="detail-card scrollable">
+                        <div class="detail-card scrollable function-analysis">
                             <div class="function-list">
                                 ${v.functions}
                             </div>
