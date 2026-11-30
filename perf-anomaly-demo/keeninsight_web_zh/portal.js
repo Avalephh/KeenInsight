@@ -121,6 +121,40 @@
     return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p></div>`;
   }
 
+  function renderKnowledgeBase(d){
+    const rows=(d.functionCodeExamples||[]).filter(row=>row&&typeof row==='object');
+    if(!rows.length) return empty('暂无源码证据');
+    const changed=new Set(((d.tuningRationale||{}).actions||[]).map(a=>String(a.parameter||'')));
+    const groups=new Map();
+    for(const row of rows){
+      const parameter=String(row.knob_name||row.guc_variable||'其他');
+      const fn=String(row.function||(row.source_excerpt||{}).function||'—');
+      const file=row.file||(row.source_excerpt||{}).file||'—';
+      const line=row.line||(row.source_excerpt||{}).line||'—';
+      const key=parameter+'|'+fn+'|'+file+'|'+line;
+      if(groups.has(parameter)) groups.get(parameter).set(key,{...row,parameter,fn,file,line});
+      else groups.set(parameter,new Map([[key,{...row,parameter,fn,file,line}]]));
+    }
+    const order=new Map(((d.codeInsight||{}).parameters||[]).map((p,i)=>[String(p.parameter||''),i]));
+    const ordered=[...groups.entries()].sort(([a],[b])=>{
+      const ca=changed.has(a),cb=changed.has(b);
+      if(ca!==cb)return ca?-1:1;
+      if(ca&&cb)return (order.get(a)??99)-(order.get(b)??99);
+      return a.localeCompare(b);
+    });
+    const contextLabels={data_flow:'数据流',control_flow:'控制流'};
+    const renderGroup=([parameter,items])=>{
+      const body=[...items.values()].map(row=>{
+        const excerpt=row.source_excerpt;
+        const codeHtml=excerpt&&excerpt.code?`<details class="knob-evidence"><summary>查看源码片段</summary>${code(excerpt.code)}</details>`:'—';
+        return [`<strong>${esc(row.fn)}</strong>`,esc(contextLabels[row.context]||row.context||'—'),`<code>${esc(row.file)}:${esc(row.line)}</code>`,codeHtml];
+      });
+      return `<section style="margin-bottom:20px"><div style="font-size:15px;font-weight:600;margin-bottom:8px">${esc(parameter)} ${changed.has(parameter)?tag('本次已调优'):''}</div>${table(['函数','关联类型','源码位置','源码片段'],body)}</section>`;
+    };
+    const selected=ordered.filter(([p])=>changed.has(p)),others=ordered.filter(([p])=>!changed.has(p));
+    return `<p style="margin:0 0 14px">该告警共关联 ${rows.length} 条源码证据，涉及 ${ordered.length} 个参数；下面是按参数分组的函数、关联类型、源码位置和源码片段。</p>${selected.map(renderGroup).join('')}${others.length?`<details class="ki-system-frames"><summary>其他关联参数（${others.length}）</summary>${others.map(renderGroup).join('')}</details>`:''}`;
+  }
+
   function renderCodeInsight(ci){
     if(!ci||!ci.parameters?.length) return '';
     const fmtRate=v=>v==null?'—':number(v);
@@ -333,7 +367,7 @@
       const title=document.getElementById('pageTitle');title.textContent='Alert Details · '+data.id.slice(0,36);title.title=data.id;
       const comparison=data.detailAnalysis?.comparison;
       if(comparison&&!(comparison.tuned_ms<comparison.baseline_ms))body.querySelectorAll('.tuning-metric-value.success').forEach(n=>n.classList.add('ki-neutral-result'));
-      body.querySelectorAll('[data-ki-knowledge]').forEach(n=>n.onclick=()=>showModal('Related Knowledge Base',code(data.detailAnalysis?.functionCodeExamples||[])));
+      body.querySelectorAll('[data-ki-knowledge]').forEach(n=>n.onclick=()=>showModal('相关知识库',renderKnowledgeBase(data.detailAnalysis)));
       body.querySelectorAll('[data-ki-function]').forEach(n=>{
         const open=()=>showFunctionDetail(n.dataset.kiFunction,data);
         n.onclick=open;
