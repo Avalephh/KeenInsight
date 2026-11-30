@@ -23,25 +23,25 @@
     {
       "title": "SysInsight / DREAM 联动管理",
       "type": "link",
-      "url": "/d/sysinsight-dream-automation?orgId=1&refresh=15s",
+      "url": "/d/sysinsight-mysql-dream-automation?orgId=1&refresh=15s",
       "targetBlank": false
     },
     {
       "title": "打开后台动作管理控制台",
       "type": "link",
-      "url": "http://127.0.0.1:9108/ui",
+      "url": "http://123.56.83.97:8008/ui",
       "targetBlank": true
     },
     {
       "title": "查看 TPCC / DREAM 实验看板",
       "type": "link",
-      "url": "/d/sysinsight-experiment-lab?orgId=1&refresh=5s",
+      "url": "/d/sysinsight-mysql-experiment-lab?orgId=1&refresh=5s",
       "targetBlank": false
     },
     {
       "title": "打开实验控制台",
       "type": "link",
-      "url": "http://127.0.0.1:9108/lab",
+      "url": "http://123.56.83.97:8008/lab",
       "targetBlank": true
     }
   ],

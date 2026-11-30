@@ -34,7 +34,9 @@ required_files=(
   monitoring/dashboards/local-mysql-demo.json
   monitoring/dashboards/local-mysql-demo-en.json
   monitoring/dashboards/sysinsight-mysql-dream-automation.json
+  monitoring/dashboards/sysinsight-mysql-dream-automation-en.json
   monitoring/dashboards/sysinsight-mysql-experiment-lab.json
+  monitoring/dashboards/sysinsight-mysql-experiment-lab-en.json
   perf-anomaly-demo/db_profile.py
   perf-anomaly-demo/mysql_database.py
   perf-anomaly-demo/mysql_workload.py
@@ -52,6 +54,10 @@ required_files=(
   perf-anomaly-demo/sysinsight_pipeline.py
   perf-anomaly-demo/sysinsight_auto.py
   perf-anomaly-demo/sysinsight_dream_bridge.py
+  perf-anomaly-demo/experiment_lab.html
+  perf-anomaly-demo/experiment_lab_en.html
+  perf-anomaly-demo/bridge_ui.html
+  perf-anomaly-demo/bridge_ui_en.html
   perf-anomaly-demo/tpcc_api_recommendation_validation.py
 )
 for relative_path in "${required_files[@]}"; do
@@ -80,7 +86,7 @@ sys.path.insert(0, str(root / "perf-anomaly-demo"))
 from db_profile import resolve_profile  # noqa: E402
 
 for dbms, version in [("postgresql", "12"), ("postgresql", "13"), ("postgresql", "14"),
-                      ("mysql", "8.0.36")]:
+                      ("mysql", "8.0.42")]:
     profile = resolve_profile(dbms, version)
     for key in profile.raw.get("files", {}):
         profile.path(key)
@@ -94,7 +100,9 @@ for relative_path in [
     "monitoring/dashboards/local-mysql-demo.json",
     "monitoring/dashboards/local-mysql-demo-en.json",
     "monitoring/dashboards/sysinsight-mysql-dream-automation.json",
+    "monitoring/dashboards/sysinsight-mysql-dream-automation-en.json",
     "monitoring/dashboards/sysinsight-mysql-experiment-lab.json",
+    "monitoring/dashboards/sysinsight-mysql-experiment-lab-en.json",
 ]:
     path = root / relative_path
     if path.suffix == ".json":
@@ -164,10 +172,10 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "perf-anomaly-demo"))
 from db_profile import resolve_profile  # noqa: E402
 
-profile = resolve_profile("mysql", "8.0.36")
+profile = resolve_profile("mysql", "8.0.42")
 for key in profile.raw.get("files", {}):
     profile.path(key)
-print("profile mysql/8.0.36: external files OK")
+print("profile mysql/8.0.42: external files OK")
 PY
 fi
 

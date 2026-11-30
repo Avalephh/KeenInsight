@@ -179,6 +179,80 @@ def same_value(before: Any, after: Any) -> bool:
     return normalize(before) == normalize(after)
 
 
+def _dbms_info(input_payload: Dict[str, Any], case: Dict[str, Any]):
+    database = input_payload.get("database") or {}
+    if not isinstance(database, dict):
+        database = {}
+    dbms = str(database.get("dbms") or "").lower()
+    if not dbms:
+        profile = (input_payload.get("profile") or {})
+        name = str(profile.get("name") or "") if isinstance(profile, dict) else ""
+        dbms = name.split("/", 1)[0].lower()
+    if not dbms:
+        dbms = str(case.get("dbms") or "postgresql").lower()
+    if dbms in {"mysql", "mariadb"}:
+        version = str(database.get("version") or "").strip()
+        return "mysql", "MySQL {}".format(version or "8.0")
+    return "postgresql", "PostgreSQL"
+
+
+def _environment(input_payload: Dict[str, Any]):
+    steps = input_payload.get("steps") or []
+    for step in steps:
+        if isinstance(step, dict) and step.get("name") == "environment":
+            data = step.get("data")
+            if isinstance(data, dict):
+                return data
+    profile = input_payload.get("profile")
+    return profile if isinstance(profile, dict) else {}
+
+
+def _live_mysql_facts(environment: Optional[Dict[str, Any]],
+                      database: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    environment = environment if isinstance(environment, dict) else {}
+    database = database if isinstance(database, dict) else {}
+    version = str(database.get("version") or "").strip()
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version):
+        kernel = str(environment.get("kernel_info") or "")
+        match = re.search(r"(\d+\.\d+\.\d+)", kernel)
+        version = match.group(1) if match else version
+    hardware = str(environment.get("hardware_info") or "")
+    memory = re.search(r"(\d+(?:\.\d+)?)\s*GiB", hardware)
+    return {
+        "version": version,
+        "memory_gib": memory.group(1) if memory else "",
+    }
+
+
+def normalize_terms(text: str, dbms: str = "",
+                    environment: Optional[Dict[str, Any]] = None,
+                    database: Optional[Dict[str, Any]] = None) -> str:
+    """Correct database identity and live-host facts in generated prose.
+
+    The selected reasoning can originate from a historical prompt that still
+    names the knowledge-base profile (MySQL 8.0.36 / 15 GiB).  The explanation
+    must describe the server that actually ran the experiment.
+    """
+
+    value = str(text or "")
+    if dbms == "mysql":
+        value = value.replace("PostgreSQL", "MySQL").replace("postgresql", "MySQL")
+        value = value.replace("Postgres", "MySQL").replace("postgres", "MySQL")
+        facts = _live_mysql_facts(environment, database)
+        version = facts.get("version") or ""
+        if version:
+            value = re.sub(r"\b8\.0\.\d+\b", version, value)
+            value = re.sub(r"MySQL\s*{}\b".format(re.escape(version)),
+                           "MySQL {}".format(version), value)
+        memory = facts.get("memory_gib") or ""
+        if memory:
+            # Only rewrite the specific stale demo-host value; GiB figures in
+            # parameter candidates describe proposed buffer sizes and must stay.
+            value = re.sub(r"\b15(?:\.0+)?\s*GiB", "{} GiB".format(memory), value)
+            value = re.sub(r"\b15(?:\.0+)?\s*GB\b", "{} GiB".format(memory), value)
+    return value
+
+
 def build_inputs(incident_dir: Path):
     live = load_json(incident_dir / "live_chain_result.json", {}) or {}
     api = load_json(incident_dir / "sysinsight_api" / "result.json", {}) or {}
@@ -194,6 +268,9 @@ def build_inputs(incident_dir: Path):
     changed = list((validation.get("selected_candidate") or {}).get("validation", {}).get("changed_parameters") or [])
     if not changed:
         changed = list(requested.keys())
+    dbms, dbms_label = _dbms_info(input_payload, case)
+    environment = _environment(input_payload)
+    database = input_payload.get("database") if isinstance(input_payload.get("database"), dict) else {}
     evidence = evidence_map(live.get("source_evidence") or input_payload.get("source_evidence") or {})
     anomalies = (input_payload.get("function_anomalies") or {})
     hot = anomalies.get("key_functions") or (case.get("sysinsight_source_detection") or {}).get("source_compare", {}).get("key_functions") or []
@@ -219,12 +296,17 @@ def build_inputs(incident_dir: Path):
         "live": live,
         "application": application,
         "comparison": comparison,
+        "dbms": dbms,
+        "dbms_label": dbms_label,
+        "database": database,
+        "environment": environment,
         "selected_reasoning": selected_reasoning,
         "actions": actions,
         "hot_functions": hot,
         "pre": pre,
         "skipped": {k: v for k, v in skipped.items() if k in actual_changed},
         "changed": actual_changed,
+        "live_caps": {"innodb_buffer_pool_size": 2147483648},
         "model": (api.get("api") or {}).get("resolved_model") or (api.get("api") or {}).get("requested_model"),
     }
 
@@ -241,7 +323,9 @@ def fallback(bundle: Dict[str, Any], model: str) -> Dict[str, Any]:
     skipped = []
     for parameter, value in (bundle.get("skipped") or {}).items():
         skipped.append({"parameter": parameter,
-                        "reason": "该参数需要重启 PostgreSQL，在线实验未应用。原始原因：{}".format(value.get("reason") or "restart required")})
+                        "reason": "该参数需要重启 {}，在线实验未应用。原始原因：{}".format(
+                            bundle.get("dbms_label") or "数据库",
+                            value.get("reason") or "restart required")})
     hot = [f.get("Function") for f in bundle.get("hot_functions") or [] if isinstance(f, dict) and f.get("Function")]
     comparison = bundle.get("comparison") or {}
     validation = ""
@@ -266,8 +350,9 @@ def request_explanation(bundle: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if settings is None:
         return None
     base, key, model = settings
+    label = bundle.get("dbms_label") or "PostgreSQL"
     prompt = (
-        "You are writing a Chinese root-cause and tuning-action explanation for one PostgreSQL incident. "
+        "You are writing a Chinese root-cause and tuning-action explanation for one {} incident. ".format(label) +
         "Write a coherent, decisive engineering narrative, not a disclaimer. Connect the observed differential "
         "functions, workload/pressure, selected LLM reasoning, parameter/source evidence and measured before/after "
         "into one causal story. "
@@ -277,14 +362,25 @@ def request_explanation(bundle: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "root_cause must start with '结论：' and then explain in 2-4 Chinese sentences why the pressure caused the "
         "anomaly and why the selected parameters address that mechanism. "
         "For every changed parameter, explain in 1-2 Chinese sentences how it addresses that mechanism, referring "
-        "to the selected reasoning and the parameter/source evidence. If a parameter was skipped, put it under "
+        "to the selected reasoning and the parameter/source evidence. Every reason must use the actual applied "
+        "before/after values and must describe the supplied database environment only; never invent a different "
+        "database, version, host, parameter value or parameter name. The live_environment block is authoritative: "
+        "use its kernel/version/hardware facts exactly, and never repeat a stale version or memory size that may "
+        "appear in the historical selected_llm_reasoning text. If a parameter was capped by "
+        "live_application_caps, state that the actual applied value is the demo's live safety cap rather than "
+        "claiming it is the host's optimal size. If a parameter was skipped, put it under "
         "not_applied with the operational reason. Summarize baseline/tuned/restored in validation in one coherent "
         "sentence. Return JSON only with keys root_cause, actions, not_applied, validation. Each action must contain "
         "parameter, reason, evidence (list of strings).\n\n"
         "DATA:\n{}"
     ).format(json.dumps({
+        "database": bundle.get("database"),
+        "live_environment": bundle.get("environment"),
+        "live_application_caps": bundle.get("live_caps"),
+        "dbms": bundle.get("dbms"),
         "selected_llm_reasoning": str(bundle.get("selected_reasoning") or "")[:14000],
         "changed_actions": bundle.get("actions"),
+        "applied_application": bundle.get("application"),
         "skipped": bundle.get("skipped"),
         "top_differential_functions": bundle.get("hot_functions"),
         "comparison": bundle.get("comparison"),
@@ -328,7 +424,7 @@ def _write_payload(target: Path, payload: Dict[str, Any]) -> None:
     os.replace(str(temporary), str(target))
 
 
-def request_translation(value: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def request_translation(value: Dict[str, Any], dbms_label: str = "数据库") -> Optional[Dict[str, Any]]:
     """Translate the operator-facing rationale into English."""
     settings = api_settings()
     if settings is None:
@@ -347,7 +443,7 @@ def request_translation(value: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         ],
     }
     prompt = (
-        "Translate the following PostgreSQL incident explanation into concise, natural English "
+        "Translate the following {} incident explanation into concise, natural English ".format(dbms_label)+
         "for an observability UI. Keep parameter names, numbers, units, SQL identifiers and function "
         "names unchanged. Do not add or remove claims. Return JSON only with keys root_cause, "
         "validation, actions (array of {parameter, reason}) and not_applied (array of "
@@ -382,12 +478,14 @@ def request_translation(value: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return parse_json((choices[0].get("message") or {}).get("content") or "")
 
 
-def merge_translation(value: Dict[str, Any], translated: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def merge_translation(value: Dict[str, Any], translated: Optional[Dict[str, Any]],
+                      dbms: str = "", environment: Optional[Dict[str, Any]] = None,
+                      database: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not translated:
         return value
     result = dict(value)
-    root = str(translated.get("root_cause") or "").strip()
-    validation = str(translated.get("validation") or "").strip()
+    root = normalize_terms(str(translated.get("root_cause") or "").strip(), dbms, environment, database)
+    validation = normalize_terms(str(translated.get("validation") or "").strip(), dbms, environment, database)
     if root:
         result["root_cause_en"] = root
     if validation:
@@ -399,7 +497,7 @@ def merge_translation(value: Dict[str, Any], translated: Optional[Dict[str, Any]
     actions = []
     for action in value.get("actions") or []:
         item = action_map.get(str(action.get("parameter"))) or {}
-        reason = str(item.get("reason") or "").strip()
+        reason = normalize_terms(str(item.get("reason") or "").strip(), dbms, environment, database)
         actions.append(dict(action, reason_en=reason) if reason else action)
     result["actions"] = actions
     skipped_map = {
@@ -409,7 +507,7 @@ def merge_translation(value: Dict[str, Any], translated: Optional[Dict[str, Any]
     skipped = []
     for action in value.get("not_applied") or []:
         item = skipped_map.get(str(action.get("parameter"))) or {}
-        reason = str(item.get("reason") or "").strip()
+        reason = normalize_terms(str(item.get("reason") or "").strip(), dbms, environment, database)
         skipped.append(dict(action, reason_en=reason) if reason else action)
     result["not_applied"] = skipped
     return result
@@ -478,21 +576,14 @@ def format_section(value: Any) -> str:
     return str(value or "")
 
 
-def normalize_terms(text: str) -> str:
-    return (str(text or "")
-            .replace("Sample Rate", "采样率")
-            .replace("Diff From Mean", "相对均值差")
-            .replace("TPS", "TPS"))
-
-
-def skipped_reason_text(action: Dict[str, Any], generated_skipped: Dict[str, Dict[str, Any]]) -> str:
+def skipped_reason_text(action: Dict[str, Any], generated_skipped: Dict[str, Dict[str, Any]], dbms_label: str = "数据库") -> str:
     generated = generated_skipped.get(action["parameter"]) or {}
     reason = str(generated.get("reason") or "").strip()
     if reason:
         return reason
     original = str(action.get("skipped_reason") or "").strip()
     if original == "restart is disabled for a live experiment":
-        return "该参数需要重启 PostgreSQL 才能生效，在线实验未应用。"
+        return "该参数需要重启 {} 才能生效，在线实验未应用。".format(dbms_label)
     if original:
         return "未应用：{}".format(original)
     return "该参数在在线实验中未应用。"
@@ -507,24 +598,27 @@ def merge_explanation(bundle: Dict[str, Any], generated: Dict[str, Any], model: 
         if isinstance(item, dict) and item.get("parameter"):
             reason_map[str(item["parameter"])] = item
     generated_skipped = {str(x.get("parameter")): x for x in generated.get("not_applied") or [] if isinstance(x, dict)}
+    dbms = bundle.get("dbms") or ""
+    environment = bundle.get("environment")
+    database = bundle.get("database")
     actions = []
     for action in bundle.get("actions") or []:
         parameter = action["parameter"]
         item = reason_map.get(parameter) or {}
         if action.get("applied") is False:
-            reason = skipped_reason_text(action, generated_skipped)
+            reason = skipped_reason_text(action, generated_skipped, bundle.get("dbms_label") or "数据库")
         else:
             reason = str(item.get("reason") or "").strip() or next(
                 (a["reason"] for a in fallback_value["actions"] if a["parameter"] == parameter),
                 "本项原因未单独生成；以复测结果为准。")
         evidence = action.get("evidence") or [str(x) for x in item.get("evidence") or []][:4]
-        actions.append(dict(action, reason=reason, evidence=evidence))
+        actions.append(dict(action, reason=normalize_terms(reason, dbms, environment, database), evidence=evidence))
     skipped = []
     for item in fallback_value.get("not_applied") or []:
         action = next((a for a in bundle.get("actions") or [] if a["parameter"] == item["parameter"]), None)
-        reason = skipped_reason_text(action, generated_skipped) if action else item["reason"]
-        skipped.append(dict(item, reason=reason))
-    root_text = normalize_terms(format_section(generated.get("root_cause")))
+        reason = skipped_reason_text(action, generated_skipped, bundle.get("dbms_label") or "数据库") if action else item["reason"]
+        skipped.append(dict(item, reason=normalize_terms(reason, dbms, environment, database)))
+    root_text = normalize_terms(format_section(generated.get("root_cause")), dbms, environment, database)
     hot_names = [str(item.get("Function")) for item in bundle.get("hot_functions") or []
                  if isinstance(item, dict) and item.get("Function")][:4]
     if hot_names and not root_text.startswith("结论"):
@@ -534,7 +628,7 @@ def merge_explanation(bundle: Dict[str, Any], generated: Dict[str, Any], model: 
         "root_cause": root_text or fallback_value["root_cause"],
         "actions": actions,
         "not_applied": skipped,
-        "validation": normalize_terms(format_section(generated.get("validation"))) or fallback_value["validation"],
+        "validation": normalize_terms(format_section(generated.get("validation")), dbms, environment, database) or fallback_value["validation"],
         "model": model,
     }
 
@@ -551,8 +645,13 @@ def generate(incident_dir: Path, force: bool = False) -> Dict[str, Any]:
         raise ValueError("no changed tuning parameters found in {}".format(incident_dir))
     model = (api_settings() or (None, None, MODEL))[2]
     merged = merge_explanation(bundle, request_explanation(bundle), model)
-    translated = request_translation(merged)
-    merged = merge_translation(merged, translated)
+    translated = request_translation(merged, bundle.get("dbms_label") or "数据库")
+    merged = merge_translation(
+        merged, translated,
+        dbms=bundle.get("dbms") or "",
+        environment=bundle.get("environment"),
+        database=bundle.get("database"),
+    )
     translation_metadata = (
         {"model": model, "translatedAt": now()}
         if translated else {"status": "unavailable"}

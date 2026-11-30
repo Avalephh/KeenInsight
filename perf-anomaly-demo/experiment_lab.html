@@ -60,7 +60,7 @@
     <section>
       <h2>SysInsight / TPCC 连续实验：运行基线 / 压力+基线（自动调优）/ 恢复基线</h2>
       <div class="section-body">
-        <div class="notice" id="labNotice">“运行基线”只运行 tp_normal.sql 控制负载并持续保持，直到你切换模式或点击停止。“压力+基线”会立即把所选场景的外部压力和同一条基线控制负载一起运行；压力持续 120 秒后自动应用已校验的 SysInsight 候选，并继续以调优后的配置运行。此时再点“运行基线”，系统会先停止压力、恢复初始配置，然后重新持续运行基线。实验仍使用固定的正常/压力 TPS 目标和 CPU/内存/任务数护栏；共享内存、work_mem、max_connections、fsync、max_wal_size 等危险项只审计不应用，不会重启 PostgreSQL。</div>
+        <div class="notice" id="labNotice">“运行基线”只运行 tp_normal.sql 控制负载并持续保持，直到你切换模式或点击停止。“压力+基线”会立即把所选场景的外部压力和同一条基线控制负载一起运行；压力持续 120 秒后自动应用已校验的 SysInsight 候选，并继续以调优后的配置运行。此时再点“运行基线”，系统会先停止压力、恢复初始配置，然后重新持续运行基线。实验仍使用固定的正常/压力 TPS 目标和 CPU/内存/任务数护栏；共享内存、work_mem、max_connections、fsync、max_wal_size 等危险项只审计不应用，不会重启数据库。</div>
         <div class="grid">
           <div class="span-6"><label for="tpccScenario">TPCC 外部压力场景</label><select id="tpccScenario"></select></div>
           <div class="span-3"><label for="normalClients">正常控制客户端</label><input id="normalClients" type="number" min="1" max="16" value="2"></div>
@@ -78,7 +78,7 @@
     <section>
       <h2>数据库参数与实验审计</h2>
       <div class="section-body">
-        <div class="toolbar"><button class="warn" onclick="resetDatabase()">重置实验白名单参数</button><span class="muted">只处理实验白名单；不会自动重启 PostgreSQL。</span></div>
+        <div class="toolbar"><button class="warn" onclick="resetDatabase()">重置实验白名单参数</button><span class="muted">只处理实验白名单；不会自动重启数据库。</span></div>
         <pre id="databaseResult" style="margin-top:10px">尚未执行参数重置</pre>
         <table><thead><tr><th>请求时间</th><th>类型</th><th>场景 / SQL</th><th>状态</th><th>当前阶段</th><th>错误</th></tr></thead><tbody id="runHistory"></tbody></table>
       </div>
@@ -128,7 +128,8 @@
     function applyStackLabels() {
       const dbms = String(catalog?.database?.dbms || 'postgresql').toLowerCase();
       const mysql = dbms === 'mysql' || dbms === 'mariadb';
-      const label = mysql ? 'MySQL 8.0' : 'PostgreSQL';
+      const version = String(catalog?.database?.version || '');
+      const label = mysql ? (version ? 'MySQL ' + version : 'MySQL 8.0') : 'PostgreSQL';
       $('stackBadge').textContent = label;
       $('pageTitle').textContent = `SysInsight ${label} 系统调优实验控制台`;
       document.title = `SysInsight ${label} 系统调优实验控制台`;
@@ -349,7 +350,8 @@
     }
 
     async function resetDatabase() {
-      if (!confirm('确认重置实验白名单参数？不会自动重启 PostgreSQL。')) return;
+      const mysqlConfirm = String(catalog?.database?.dbms || '').toLowerCase() === 'mysql';
+      if (!confirm(mysqlConfirm ? '确认重置实验白名单参数？不会自动重启 mysqld。' : '确认重置实验白名单参数？不会自动重启 PostgreSQL。')) return;
       try { const v = await post('/api/v1/actions/lab/reset-database'); $('databaseResult').textContent = jsonText(v); message('数据库实验参数已处理。'); } catch (e) { message('参数重置失败：' + e.message, true); }
     }
 

@@ -109,7 +109,7 @@ class MySQLFunctionLocationTests(unittest.TestCase):
 class MySQLSourceEvidenceTests(unittest.TestCase):
     def test_manual_and_code_pages_use_mysql_assets(self):
         portal = object.__new__(KeenInsightPortal)
-        portal.bridge = SimpleNamespace(args=SimpleNamespace(dbms="mysql", pg_version="8.0.36"))
+        portal.bridge = SimpleNamespace(args=SimpleNamespace(dbms="mysql", pg_version="8.0.42"))
         portal._cache = {}
         portal._cache_lock = __import__("threading").RLock()
         manual = portal.references("manual")
@@ -163,3 +163,50 @@ class MySQLShapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MySQLEnvironmentMetadataTests(unittest.TestCase):
+    def test_profile_alias_resolves_to_the_live_server_version(self):
+        from db_profile import resolve_profile
+        profile = resolve_profile("mysql", "8.0.36")
+        self.assertEqual(profile.version, "8.0.42")
+        self.assertIn("8.0.42", profile.kernel_info)
+        self.assertIn("30.82 GiB", profile.hardware_info)
+
+    def test_rationale_normalizes_legacy_environment_terms(self):
+        from tuning_rationale import normalize_terms
+        text = normalize_terms(
+            "MySQL 8.0.36 on a 15 GiB PostgreSQL host",
+            "mysql",
+            {"hardware_info": "4 vCPUs and 30.82 GiB RAM"},
+            {"version": "8.0.42"},
+        )
+        self.assertIn("MySQL 8.0.42", text)
+        self.assertIn("30.82 GiB", text)
+        self.assertNotIn("8.0.36", text)
+        self.assertNotIn("15 GiB", text)
+        self.assertNotIn("PostgreSQL", text)
+
+
+class EnglishMirrorTests(unittest.TestCase):
+    def test_english_mysql_ui_matches_the_chinese_layout(self):
+        import re
+        for chinese_name, english_name in (
+            ("experiment_lab.html", "experiment_lab_en.html"),
+            ("bridge_ui.html", "bridge_ui_en.html"),
+        ):
+            chinese = (ROOT / chinese_name).read_text(encoding="utf-8")
+            english = (ROOT / english_name).read_text(encoding="utf-8")
+            self.assertFalse(any("一" <= char <= "鿿" for char in english))
+            chinese_css = re.findall(r"<style[^>]*>(.*?)</style>", chinese, re.S)[-1]
+            english_css = re.findall(r"<style[^>]*>(.*?)</style>", english, re.S)[-1]
+            self.assertEqual(chinese_css, english_css)
+
+    def test_english_mysql_dashboards_exist(self):
+        dashboards = ROOT.parent / "monitoring" / "dashboards"
+        for name in ("sysinsight-mysql-experiment-lab-en.json",
+                     "sysinsight-mysql-dream-automation-en.json"):
+            payload = json.loads((dashboards / name).read_text(encoding="utf-8"))
+            self.assertEqual(payload["uid"], name[:-5])
+            self.assertFalse(any("一" <= char <= "鿿"
+                                 for char in json.dumps(payload, ensure_ascii=False)))

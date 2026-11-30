@@ -17,7 +17,7 @@ export SYSINSIGHT_DB_VERSION=12
 
 当前登记的 profile：
 
-- `mysql/8.0.36`：直接指向仓库原有 MySQL 参数、默认值、手册和规则文件。
+- `mysql/8.0.42`：直接指向仓库原有 MySQL 参数、默认值、手册和规则文件；服务端与源码索引版本均为 8.0.42。
 - `postgresql/12`：本机 PostgreSQL 12 的当前配置快照，使用仓库已有的 PostgreSQL 参数手册和 PG 函数关联资料。
 - `postgresql/13`：使用本地 PostgreSQL 13 官方参数文档默认值的 profile。
 - `postgresql/14`：使用仓库已有 PostgreSQL 14.7 配置快照的 profile。

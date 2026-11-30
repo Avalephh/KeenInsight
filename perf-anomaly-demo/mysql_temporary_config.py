@@ -178,8 +178,21 @@ class MySQLTemporaryConfiguration:
                 self.state["skipped_configuration"][name] = {"value": value, "reason": "not in the MySQL live-lab whitelist (audited only)"}
         self.state["global_configuration"] = dict(global_settings)
         self.state["session_configuration"] = dict(session_settings)
-        self._original = self._global_snapshot(list(global_settings))
-        self.state["pre_settings"] = dict(self._original)
+        # Record the real pre-change value for every requested parameter,
+        # including session-only variables, so tuning explanations show an
+        # actual before value instead of an unexplained dash.
+        original_all = self._global_snapshot(
+            sorted(set(global_settings) | set(session_settings))
+        )
+        self._original = {
+            name: value for name, value in original_all.items()
+            if name in global_settings
+        }
+        self.state["pre_settings"] = dict(original_all)
+        self.state["pre_session_settings"] = {
+            name: value for name, value in original_all.items()
+            if name in session_settings
+        }
         applied: Dict[str, Any] = {}
         try:
             for name, value in global_settings.items():

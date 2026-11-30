@@ -6,7 +6,7 @@ export SYSINSIGHT_SHAP_MODEL_DIR="${SYSINSIGHT_SHAP_MODEL_DIR:-/root/new/perf-an
 export MYSQL_SOURCE_ROOT="${MYSQL_SOURCE_ROOT:-/root/mysql-src/src}"
 exec /usr/bin/python3 /root/new/perf-anomaly-demo/sysinsight_dream_bridge.py \
   --db keeninsight_tpcc --db-user keeninsight --host 127.0.0.1 --port 3306 \
-  --db-schema keeninsight_tpcc --dbms mysql --pg-version 8.0.36 \
+  --db-schema keeninsight_tpcc --dbms mysql --pg-version 8.0.42 \
   --alert-name SysInsightMySQLDemoAnomaly \
   --state-db /root/new/monitoring/data/mysql_demo_service.sqlite3 \
   --output /root/new/monitoring/data/mysql_demo_service \

@@ -23,25 +23,25 @@
     {
       "title": "SysInsight / DREAM Automation",
       "type": "link",
-      "url": "/d/sysinsight-dream-automation?orgId=1&refresh=15s",
+      "url": "/d/sysinsight-mysql-dream-automation-en?orgId=1&refresh=15s",
       "targetBlank": false
     },
     {
       "title": "Open Background Action Console",
       "type": "link",
-      "url": "http://123.56.83.97:8001/ui",
+      "url": "http://123.56.83.97:8006/ui",
       "targetBlank": true
     },
     {
       "title": "Open TPCC / DREAM Experiment Dashboard",
       "type": "link",
-      "url": "/d/sysinsight-experiment-lab?orgId=1&refresh=5s",
+      "url": "/d/sysinsight-mysql-experiment-lab-en?orgId=1&refresh=5s",
       "targetBlank": false
     },
     {
       "title": "Open Experiment Console",
       "type": "link",
-      "url": "http://123.56.83.97:8001/lab",
+      "url": "http://123.56.83.97:8006/lab",
       "targetBlank": true
     }
   ],

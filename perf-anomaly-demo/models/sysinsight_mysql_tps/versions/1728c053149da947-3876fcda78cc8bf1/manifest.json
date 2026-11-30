@@ -6734,7 +6734,7 @@
     "numpy": "1.24.4",
     "joblib": "1.4.2"
   },
-  "scope": "Experimental MySQL 8.0.36 local TPC-C-shaped workload under the six demo pressure scenarios.",
+  "scope": "Experimental MySQL 8.0.42 local TPC-C-shaped workload under the six demo pressure scenarios.",
   "limitations": [
     "Limited local benchmark data; held-out validation is not an online guarantee.",
     "Only the six demo scenarios form the training groups, so validation coverage is below the trusted-advisory threshold.",

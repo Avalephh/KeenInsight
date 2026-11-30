@@ -29,25 +29,58 @@ except Exception:  # pragma: no cover - fallback keeps the MySQL module standalo
 
 
 MYSQL_SCENARIOS = [
-    {"scenario_id": "tp_payment_hot", "title": "TPCC 热点仓库 Payment 外部并发", "clients": 3,
-     "pressure_target_tps": 900, "scenario": "payment_hot", "focus": True,
+    {"scenario_id": "tp_payment_hot", "title": "TPCC 热点仓库 Payment 外部并发",
+     "title_en": "TPC-C hot-warehouse Payment external concurrency",
+     "event": "增加真实 TPCC Payment 热点事务客户端，外部压力不修改 MySQL 参数",
+     "event_en": "Add real TPC-C Payment transactions against hot warehouses; external load does not change MySQL parameters",
+     "clients": 3, "pressure_target_tps": 900, "scenario": "payment_hot", "focus": True,
+     "focus_order": 1, "normal_sql": "tp_normal.sql",
      "transactions": ["Payment (hot warehouse/district)"]},
-    {"scenario_id": "tp_stock_level_hot", "title": "TPCC 热点仓库 Stock Level 外部并发", "clients": 5,
-     "pressure_target_tps": 1000, "scenario": "stock_level_hot", "focus": True,
+    {"scenario_id": "tp_stock_level_hot", "title": "TPCC 热点仓库 Stock Level 外部并发",
+     "title_en": "TPC-C hot-warehouse Stock Level external concurrency",
+     "event": "增加真实 TPCC Stock Level 热点查询客户端，外部压力不修改 MySQL 参数",
+     "event_en": "Add real TPC-C Stock Level queries against hot warehouses; external load does not change MySQL parameters",
+     "clients": 5, "pressure_target_tps": 1000, "scenario": "stock_level_hot", "focus": True,
+     "focus_order": 2, "normal_sql": "tp_normal.sql",
      "transactions": ["Stock Level (hot warehouse/district)"]},
-    {"scenario_id": "tp_stock_level_burst", "title": "TPCC Stock Level 外部读并发", "clients": 5,
-     "pressure_target_tps": 1000, "scenario": "stock_level_burst", "focus": True,
+    {"scenario_id": "tp_stock_level_burst", "title": "TPCC Stock Level 外部读并发",
+     "title_en": "TPC-C Stock Level external read concurrency",
+     "event": "增加真实 TPCC Stock Level 只读并发客户端，外部压力不修改 MySQL 参数",
+     "event_en": "Add real TPC-C Stock Level read concurrency; external load does not change MySQL parameters",
+     "clients": 5, "pressure_target_tps": 1000, "scenario": "stock_level_burst", "focus": True,
+     "focus_order": 3, "normal_sql": "tp_normal.sql",
      "transactions": ["Stock Level"]},
-    {"scenario_id": "tp_full_mix_surge_high", "title": "TPCC 五类交易高强度混合突发", "clients": 8,
-     "pressure_target_tps": 1200, "scenario": "full_mix", "focus": True,
+    {"scenario_id": "tp_full_mix_surge_high", "title": "TPCC 五类交易高强度混合突发",
+     "title_en": "TPC-C five-transaction high-intensity mixed surge",
+     "event": "增加真实 TPCC 五类交易高强度混合客户端，外部压力不修改 MySQL 参数",
+     "event_en": "Add all five TPC-C transactions at high intensity; external load does not change MySQL parameters",
+     "clients": 8, "pressure_target_tps": 1200, "scenario": "full_mix", "focus": True,
+     "focus_order": 4, "normal_sql": "tp_normal.sql",
      "transactions": ["New Order", "Payment", "Order Status", "Delivery", "Stock Level"]},
-    {"scenario_id": "tp_wal_checkpoint", "title": "TPCC 写入突增造成 InnoDB redo/checkpoint 压力", "clients": 10,
-     "pressure_target_tps": 1200, "scenario": "wal_checkpoint", "focus": True,
+    {"scenario_id": "tp_wal_checkpoint", "title": "TPCC 写入突增造成 InnoDB redo/checkpoint 压力",
+     "title_en": "TPC-C write surge causing InnoDB redo/checkpoint pressure",
+     "event": "增加真实 TPCC 写事务客户端，放大 InnoDB redo 与 checkpoint 压力，外部压力不修改 MySQL 参数",
+     "event_en": "Add real TPC-C write transactions to amplify InnoDB redo and checkpoint pressure; external load does not change MySQL parameters",
+     "clients": 10, "pressure_target_tps": 1200, "scenario": "wal_checkpoint", "focus": True,
+     "focus_order": 5, "normal_sql": "tp_normal.sql",
      "transactions": ["New Order", "Payment", "Order Status", "Delivery", "Stock Level"]},
-    {"scenario_id": "tp_order_status_hot", "title": "TPCC 热点仓库 Order Status 外部并发", "clients": 6,
-     "pressure_target_tps": 1000, "scenario": "order_status_hot", "focus": True,
+    {"scenario_id": "tp_order_status_hot", "title": "TPCC 热点仓库 Order Status 外部并发",
+     "title_en": "TPC-C hot-warehouse Order Status external concurrency",
+     "event": "增加真实 TPCC Order Status 热点查询客户端，外部压力不修改 MySQL 参数",
+     "event_en": "Add real TPC-C Order Status queries against hot warehouses; external load does not change MySQL parameters",
+     "clients": 6, "pressure_target_tps": 1000, "scenario": "order_status_hot", "focus": True,
+     "focus_order": 6, "normal_sql": "tp_normal.sql",
      "transactions": ["Order Status (hot warehouse/district)"]},
 ]
+for _scenario in MYSQL_SCENARIOS:
+    _scenario.setdefault("sql", "tp_normal.sql")
+    _scenario.setdefault("pressure_mode", "open_loop_fixed_rate")
+    _scenario.setdefault("pressure_evidence", [
+        "transactions_committed", "innodb_row_ops",
+        "innodb_buffer_pool_reads", "innodb_row_lock_waits",
+    ])
+    _scenario.setdefault("rollback_protected", True)
+    _scenario.setdefault("source", "mysql_lab_controller.MYSQL_SCENARIOS")
 CONTINUOUS_SECONDS = 24 * 60 * 60
 
 
@@ -118,6 +151,7 @@ class MySQLLabController:
                 "host": self.bridge.args.host,
                 "port": self.bridge.args.port,
                 "dbms": "mysql",
+                "version": str(getattr(self.bridge.args, "pg_version", "8.0.42")),
             },
             "retention_hours": round(float(self.bridge.args.sample_retention_days) * 24.0, 3),
         }

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SysInsight MySQL System Tuning Experiment Console</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f3f6fa; color: #202938; }
+    header { padding: 18px 28px; background: #172033; color: white; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 21px; flex: 1 1 360px; }
+    header a { color: #dce8ff; text-decoration: none; }
+    main { max-width: 1540px; margin: auto; padding: 20px 28px 44px; }
+    button, select, input { font: inherit; }
+    button { border: 0; border-radius: 5px; padding: 8px 12px; cursor: pointer; background: #2f6fed; color: white; }
+    button.secondary { background: #536174; } button.warn { background: #b76c00; } button.danger { background: #bd3a50; }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .muted { color: #718096; } .ok { color: #16834c; } .bad { color: #bd3a50; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0 18px; }
+    .card, section { background: white; border: 1px solid #dfe6ef; border-radius: 8px; box-shadow: 0 1px 3px #17203312; }
+    .card { padding: 13px 15px; } .card .value { font-size: 23px; font-weight: 650; margin-top: 3px; }
+    section { margin: 16px 0; overflow: hidden; } section h2 { margin: 0; padding: 13px 15px; font-size: 16px; background: #f9fafc; border-bottom: 1px solid #e8edf3; }
+    .section-body { padding: 13px 15px; overflow-x: auto; }
+    .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+    .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-12 { grid-column: span 12; }
+    @media (max-width: 900px) { .span-3,.span-4,.span-5,.span-6,.span-7,.span-8 { grid-column: span 12; } main { padding: 14px; } }
+    label { display: block; color: #5c687a; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    select, input { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 5px; padding: 8px; background: white; color: #202938; }
+    .field { min-width: 120px; } .hint { padding: 9px 11px; border-radius: 5px; background: #f3f7ff; color: #4b5d78; }
+    .phase-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .phase { padding: 12px; border-radius: 6px; background: #edf1f6; color: #6b7789; border: 1px solid transparent; }
+    .phase.active { background: #fff3d8; color: #8a5a00; border-color: #eabf67; } .phase.done { background: #e1f5ea; color: #176b43; }
+    table { border-collapse: collapse; width: 100%; min-width: 720px; } th, td { border-bottom: 1px solid #edf0f5; padding: 8px; text-align: left; vertical-align: top; } th { color: #5c687a; font-weight: 600; white-space: nowrap; }
+    td.sql, pre { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    td.sql { max-width: 620px; } pre { margin: 0; max-height: 360px; overflow: auto; background: #f6f8fb; padding: 11px; border-radius: 5px; }
+    .pill { display: inline-block; padding: 2px 7px; border-radius: 10px; background: #e9eef8; font-size: 12px; white-space: nowrap; }
+    .pill.completed, .pill.active, .pill.ready, .pill.applied, .pill.applied_and_restored, .pill.session_only_applied_and_ended { background: #dff5e9; color: #12683e; } .pill.failed, .pill.blocked, .pill.stopped, .pill.apply_failed { background: #fde5e8; color: #9c263a; } .pill.running, .pill.queued, .pill.applying { background: #fff0cd; color: #8a5a00; }
+    .metric-line { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0; } .metric-line strong { font-size: 18px; }
+    .notice { border-left: 4px solid #2f6fed; padding: 9px 12px; background: #f3f7ff; margin: 10px 0; }
+    #message { min-height: 20px; margin: 8px 0; } .right { margin-left: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="pageTitle">SysInsight MySQL System Tuning Experiment Console</h1>
+    <span id="stackBadge" class="pill">MySQL 8.0</span>
+    <a id="grafanaLabLink" href="http://123.56.83.97:8002/d/sysinsight-mysql-experiment-lab-en?orgId=1" target="_blank">Grafana experiment dashboard</a>
+    <a id="grafanaMonitorLink" href="http://123.56.83.97:8002/d/local-mysql-demo-en" target="_blank">Local monitoring dashboard</a>
+    <a href="/keeninsight/template.html" target="_blank">Tuning history / details</a>
+    <a href="/ui" target="_blank">Automation management</a>
+    <a href="/keeninsight/" target="_blank">KeenInsight live results</a>
+    <button id="refreshButton" class="secondary" onclick="refreshAll(true)">Refresh</button>
+  </header>
+  <main>
+    <div class="toolbar"><span id="summary" class="muted">Loading experiment catalog...</span><span id="updated" class="muted right"></span></div>
+    <div id="cards" class="cards"></div>
+    <div id="message"></div>
+
+    <section>
+      <h2>SysInsight / TPCC continuous experiment: baseline / pressure + baseline (auto tuning) / restore baseline</h2>
+      <div class="section-body">
+        <div class="notice" id="labNotice">This is the MySQL experiment console: it runs the normal MySQL TPC-C control workload while the selected scenario injects external transactions. After the pressure window it applies the validated MySQL dynamic-variable candidate and restores the original configuration when the experiment ends; mysqld is never restarted.</div>
+        <div class="grid">
+          <div class="span-6"><label for="tpccScenario">TPCC external pressure scenario</label><select id="tpccScenario"></select></div>
+          <div class="span-3"><label for="normalClients">Normal control clients</label><input id="normalClients" type="number" min="1" max="16" value="2"></div>
+          <div class="span-3"><label for="pressureClients">External clients</label><input id="pressureClients" type="number" min="1" max="32" value="6"></div>
+          <div class="span-12 toolbar" style="align-items:end"><button id="startBaseline" onclick="startBaseline()">Run baseline</button><button id="startPressure" class="warn" onclick="startPressure()">Pressure + baseline</button><button id="stopTpcc" class="danger" onclick="stopCurrent('sysinsight')" disabled>Stop</button></div>
+        </div>
+        <div id="tpccDescription" class="hint" style="margin-top:12px"></div>
+        <div id="tpccPhases" class="phase-track"></div>
+        <div id="tpccLive" class="metric-line muted">No TPCC experiment has run yet</div>
+        <div id="tpccComparison" class="notice">After a complete three-phase experiment, this area shows target business TPS before and after pressure tuning, the gain, and whether the two external-pressure phases stayed comparable.</div>
+        <table><thead><tr><th>Phase</th><th>Target business TPS (steady median)</th><th>Relative to pre-tuning pressure (same-pressure basis)</th><th>Business latency</th><th>Pressure injection TPS (auxiliary median)</th><th>Primary metric variability</th><th>Return code</th><th>Conclusion</th></tr></thead><tbody id="tpccResults"></tbody></table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Database parameters and experiment audit</h2>
+      <div class="section-body">
+        <div class="toolbar"><button class="warn" onclick="resetDatabase()">Reset experiment whitelist parameters</button><span class="muted">Only whitelisted experiment parameters are handled; the database is never restarted automatically.</span></div>
+        <pre id="databaseResult" style="margin-top:10px">No parameter reset has been performed</pre>
+        <table><thead><tr><th>Requested at</th><th>Kind</th><th>Scenario / SQL</th><th>Status</th><th>Current phase</th><th>Error</th></tr></thead><tbody id="runHistory"></tbody></table>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const text = value => esc(value === undefined || value === null ? '' : value);
+    const jsonText = value => JSON.stringify(value ?? {}, null, 2);
+    const when = value => value ? new Date(value).toLocaleString() : '-';
+    const statusLabels = { completed: 'Completed', running: 'Running', queued: 'Queued', failed: 'Failed', stopped: 'Stopped', blocked: 'Blocked', active: 'Active', ready: 'Ready', applied: 'Applied', applied_and_restored: 'Applied and restored', session_only_applied_and_ended: 'Session-only applied and ended', applying: 'Applying', apply_failed: 'Apply failed', skipped: 'Skipped', unknown: 'Unknown' };
+    const pill = value => { const v = String(value || 'unknown'); return `<span class="pill ${esc(v)}">${text(statusLabels[v] || v)}</span>`; };
+    let catalog = null;
+    let selectedRun = {sysinsight: ''};
+    let refreshInFlight = false;
+    let refreshQueued = false;
+
+    async function get(path) { const r = await fetch(path, {cache:'no-store'}); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+    async function post(path, body = {}) { const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const v = await r.json(); if (!r.ok) throw new Error(v.error || JSON.stringify(v)); return v; }
+    function message(value, bad = false) { $('message').textContent = value || ''; $('message').className = bad ? 'bad' : 'ok'; }
+    function focusScenarios() {
+      const focus = catalog?.tpcc_focus_scenarios;
+      return Array.isArray(focus) && focus.length ? focus : (catalog?.tpcc_scenarios || []);
+    }
+    function selectedScenario() { return focusScenarios().find(v => v.scenario_id === $('tpccScenario').value); }
+    function currentRun(status, kind) { return (status.current || []).find(v => v.kind === kind); }
+
+    function loadCatalog() {
+      const tpcc = $('tpccScenario');
+      const focusTotal = focusScenarios().length || 1;
+      tpcc.innerHTML = focusScenarios().map(v => `<option value="${esc(v.scenario_id)}">${v.focus_order ? 'Focus scenario ' + text(v.focus_order) + '/' + focusTotal + ' · ' : ''}${text(v.title_en || v.title)}</option>`).join('');
+      tpcc.onchange = () => {
+        const v = selectedScenario();
+        if (v) {
+          $('pressureClients').value = v.clients;
+          const pressure = v.pressure_target_tps
+            ? `Default fixed pressure target approx ${metric(v.pressure_target_tps, 0)} TPS`
+            : 'Closed-loop pressure, judged by actual external TPS';
+          $('tpccDescription').textContent = `${v.event_en || v.event}；Primary metric: target business TPS (${v.normal_sql} control workload); ${pressure}; external TPS indicates pressure-injection intensity only; transactions: ${(v.transactions || []).join(', ')}; evidence: ${(v.pressure_evidence || []).join(', ')}`;
+        }
+      };
+      tpcc.onchange();
+      applyStackLabels();
+    }
+
+    function applyStackLabels() {
+      const dbms = String(catalog?.database?.dbms || 'postgresql').toLowerCase();
+      const mysql = dbms === 'mysql' || dbms === 'mariadb';
+      const version = String(catalog?.database?.version || '');
+      const label = mysql ? (version ? 'MySQL ' + version : 'MySQL 8.0') : 'PostgreSQL';
+      $('stackBadge').textContent = label;
+      $('pageTitle').textContent = `SysInsight ${label} System Tuning Experiment Console`;
+      document.title = `SysInsight ${label} System Tuning Experiment Console`;
+      $('grafanaLabLink').href = mysql
+        ? 'http://123.56.83.97:8002/d/sysinsight-mysql-experiment-lab-en'
+        : 'http://123.56.83.97:8002/d/sysinsight-experiment-lab';
+      $('grafanaMonitorLink').href = mysql
+        ? 'http://123.56.83.97:8002/d/local-mysql-demo-en'
+        : 'http://123.56.83.97:8002/d/local-postgresql-demo';
+      $('labNotice').textContent = mysql
+        ? 'This is the MySQL experiment console: it runs the normal MySQL TPC-C control workload while the selected scenario injects external transactions. After the pressure window it applies the validated MySQL dynamic-variable candidate and restores the original configuration when the experiment ends; mysqld is never restarted.'
+        : '“Run baseline” runs only the tp_normal.sql control workload and keeps it running until you switch modes or stop it. “Pressure + baseline” immediately runs the selected scenario’s external pressure together with the same baseline control workload; after 120 seconds of pressure it applies the validated SysInsight candidate and continues with the tuned configuration. Clicking “Run baseline” again stops pressure, restores the initial configuration, and resumes the continuous baseline. The experiment keeps fixed normal/pressure TPS targets and CPU/memory/task guardrails; dangerous items such as shared memory, work_mem, max_connections, fsync and max_wal_size are audited but not applied, and PostgreSQL is never restarted.';
+    }
+
+    function metric(value, digits = 2) {
+      if (value === undefined || value === null || value === '') return '-';
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toFixed(digits) : String(value);
+    }
+
+    function signedMetric(value, digits = 2) {
+      if (value === undefined || value === null || value === '') return '-';
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '-';
+      return `${n >= 0 ? '+' : ''}${n.toFixed(digits)}`;
+    }
+
+    function percent(value, digits = 1) {
+      if (value === undefined || value === null || value === '') return '-';
+      const n = Number(value);
+      return Number.isFinite(n) ? `${(n * 100).toFixed(digits)}%` : '-';
+    }
+
+    function phaseLabel(name) {
+      return ({baseline: 'Baseline', pressure_before: 'Pressure before tuning', pressure_after: 'Pressure after tuning', completed: 'Completed', failed: 'Failed', stopped: 'Stopped'})[name] || name || 'Idle';
+    }
+
+    function kindLabel(value) {
+      return ({sysinsight: 'SysInsight', tpcc: 'TPCC'})[value] || value || '-';
+    }
+
+    function tuningApplied(status) {
+      return ['applied', 'applied_and_restored', 'session_only_applied_and_ended'].includes(String(status || ''));
+    }
+
+    function renderCards(status) {
+      const current = status.current || [], s = status.latest_sysinsight || {};
+      const sRun = current.find(v => v.kind === 'sysinsight') || s;
+      const sSample = sRun.samples?.slice(-1)[0]?.metrics || {};
+      const business = sSample.business || sSample.control || {};
+      const pressure = sSample.pressure || sSample.external || {};
+      const resultPhases = sRun.result?.phases || {};
+      const phaseCandidates = sRun.status === 'completed' ? ['pressure_after', 'pressure_before', 'baseline'] : [sRun.phase, 'pressure_after', 'pressure_before', 'baseline'];
+      const summaryPhase = phaseCandidates.find(v => resultPhases[v]) || sRun.phase;
+      const summary = sRun.result?.phases?.[summaryPhase] || {};
+      const businessSummary = summary.business_tps_summary || {};
+      const pressureSummary = summary.pressure_tps_summary || {};
+      const comparison = sRun.result?.comparison || {};
+      const gainClass = comparison.improved_under_pressure ? 'ok' : (comparison.tuning_gain_tps == null ? '' : 'bad');
+      const values = [
+        ['TPCC current phase', phaseLabel(current.find(v => v.kind === 'sysinsight')?.phase || s.phase || 'idle'), current.find(v => v.kind === 'sysinsight') ? 'ok' : ''],
+        ['TPCC target business TPS (steady/current)', businessSummary.steady_tps ?? business.tps_live ?? business.tps ?? '-', ''],
+        ['Pressure injection TPS (auxiliary steady/current)', pressureSummary.steady_tps ?? pressure.tps_live ?? pressure.tps ?? '-', ''],
+        ['Target TPS before pressure tuning', metric(comparison.pressure_before_tps), ''],
+        ['Target TPS after pressure tuning', metric(comparison.pressure_after_tps), comparison.improved_under_pressure ? 'ok' : ''],
+        ['Tuning gain TPS (same-pressure basis)', comparison.tuning_gain_tps == null ? '-' : `${signedMetric(comparison.tuning_gain_tps)} (${percent(comparison.tuning_gain_ratio)})`, gainClass],
+        ['After tuning / unpressured baseline', percent(comparison.recovery_ratio), ''],
+        ['TPCC active sessions', sSample.active_lab ?? '-', ''],
+        ['TPCC alert', sSample.alert_firing ? 'FIRING' : 'Normal', sSample.alert_firing ? 'bad' : 'ok']
+      ];
+      $('cards').innerHTML = values.map(v => `<div class="card"><div class="muted">${text(v[0])}</div><div class="value ${v[2]}">${text(v[1])}</div></div>`).join('');
+      $('summary').textContent = `Database ${text(catalog?.database?.name || '-')} / schema ${text(catalog?.database?.schema || '-')}; experiment status refreshes every 2 seconds`;
+      $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    }
+
+    function phaseClass(name, run, skipBaseline = false) {
+      if (skipBaseline && name === 'baseline') return 'phase';
+      const rawPhase = String(run?.phase || '');
+      const phase = rawPhase === 'pressure' ? 'pressure_before' : rawPhase;
+      if (phase === name) return 'phase active';
+      const order = ['baseline','pressure_before','pressure_after','completed'];
+      return order.indexOf(phase) > order.indexOf(name) || phase === 'completed' ? 'phase done' : 'phase';
+    }
+
+    function phaseResult(run, name) {
+      const p = run?.result?.phases?.[name] || {};
+      const control = (p.workers || []).find(v => v.role === 'control') || {};
+      const external = (p.workers || []).find(v => v.role === 'external') || {};
+      return {control: control.metrics || {}, external: external.metrics || {}, businessSummary: p.business_tps_summary || {}, pressureSummary: p.pressure_tps_summary || {}, controlCode: control.returncode, externalCode: external.returncode};
+    }
+
+    function renderTpcc(status) {
+      const run = currentRun(status, 'sysinsight') || status.latest_sysinsight;
+      const active = currentRun(status, 'sysinsight');
+      const activeConfig = active?.config || active?.result?.config || {};
+      const continuous = !!activeConfig.continuous;
+      const continuousMode = activeConfig.continuous_mode || '';
+      const displayConfig = run?.config || run?.result?.config || activeConfig;
+      const displayMode = displayConfig.continuous_mode || '';
+      $('startBaseline').disabled = !!active && (!continuous || continuousMode === 'baseline');
+      $('startPressure').disabled = !!active && (!continuous || continuousMode === 'pressure');
+      $('stopTpcc').disabled = !active;
+      const lockInputs = !!active && (!continuous || continuousMode === 'pressure');
+      ['tpccScenario','normalClients','pressureClients'].forEach(id => { $(id).disabled = lockInputs; });
+      const phaseNames = ['baseline','pressure_before','pressure_after'];
+      const phaseText = name => {
+        if (name === 'baseline' && displayMode === 'pressure') return 'Not run in this round (run baseline first)';
+        if (active && run?.phase === name) return 'Sampling';
+        const phase = run?.result?.phases?.[name];
+        if (!phase) return 'Waiting';
+        return phase.stopped ? 'Sampling stopped' : 'Completed';
+      };
+      $('tpccPhases').innerHTML = phaseNames.map((name, index) => `<div class="${phaseClass(name, run, displayMode === 'pressure')}"><b>${text(`${index + 1} ${phaseLabel(name)}`)}</b><br><span class="muted">${phaseText(name)}</span></div>`).join('');
+      const sample = active?.samples?.slice(-1)[0];
+      const m = sample?.metrics || {};
+      const business = m.business || m.control || {};
+      const pressure = m.pressure || m.external || {};
+      $('tpccLive').innerHTML = active ? `<b>${text(phaseLabel(run.phase))}</b> · elapsed ${text(Number(sample?.elapsed_seconds || 0).toFixed(1))} s · target business TPS <strong>${text((business.tps_live ?? business.tps ?? '-'))}</strong> · pressure injection TPS (auxiliary) <strong>${text((pressure.tps_live ?? pressure.tps ?? '-'))}</strong> · experiment sessions <strong>${text(m.lab_sessions ?? m.active_lab ?? '-')}</strong> · alert ${m.alert_firing ? pill('FIRING') : pill('normal')}` : `Latest run: ${run ? pill(run.status) + ' · ' + text(phaseLabel(run.phase)) : 'No TPCC experiment has run yet'}`;
+      const comparison = run?.result?.comparison || {};
+      const tuning = run?.result?.tuning || {};
+      if (comparison.pressure_before_tps != null && comparison.pressure_after_tps != null) {
+        const pressureComparable = comparison.same_pressure_observed !== false;
+        const improved = !!comparison.improved_under_pressure && pressureComparable;
+        const gain = comparison.tuning_gain_tps == null ? '-' : `${signedMetric(comparison.tuning_gain_tps)} TPS（${percent(comparison.tuning_gain_ratio)}）`;
+        const rawGain = comparison.raw_tuning_gain_tps == null ? '' : `(raw observed change ${signedMetric(comparison.raw_tuning_gain_tps)} TPS)`;
+        const external = comparison.external_pressure_before_tps != null && comparison.external_pressure_after_tps != null
+          ? `; external pressure ${metric(comparison.external_pressure_before_tps)} → ${metric(comparison.external_pressure_after_tps)} TPS`
+          : '';
+        const pressureNote = comparison.same_pressure_observed === false
+          ? 'The two external-pressure phases differ by more than 20%; this comparison is invalid.'
+          : (comparison.same_pressure_observed === true ? 'The two external-pressure phases are within the allowed tolerance.' : 'External-pressure consistency could not be confirmed.');
+        $('tpccComparison').innerHTML = `<b>Pressure tuning comparison</b>: target business TPS ${text(metric(comparison.pressure_before_tps))} → <span class="${improved ? 'ok' : 'bad'}"><strong>${text(metric(comparison.pressure_after_tps))}</strong></span>; tuning gain under the same external pressure <span class="${improved ? 'ok' : 'bad'}"><strong>${text(gain)}</strong></span>${text(rawGain)}${text(external)}; ${text(pressureNote)} Candidate status ${pill(tuning.status || comparison.tuning_status || 'unknown')}. ${improved ? 'Pressure continued and target business TPS was higher after tuning.' : (comparison.same_pressure_observed === false ? 'Rerun with a longer pressure window before judging.' : 'No target-business TPS gain attributable to tuning was observed under this pressure.')}`;
+      } else if (active && run?.phase === 'baseline') {
+        $('tpccComparison').textContent = 'Continuous baseline mode is active; click “Pressure + baseline” to start pressure and automatic tuning.';
+      } else if (run?.status === 'completed' || run?.status === 'failed' || run?.status === 'stopped') {
+        $('tpccComparison').textContent = `This experiment did not produce a complete before/after pressure comparison (candidate status: ${tuning.status || 'unknown'}).`;
+      } else {
+        $('tpccComparison').textContent = 'After starting “Pressure + baseline”, target business TPS before and after tuning will appear here and update continuously.';
+      }
+      const rows = phaseNames.map(name => {
+        const p = phaseResult(run, name), c = p.control, e = p.external;
+        const businessTps = p.businessSummary.steady_tps ?? c.tps ?? '-';
+        const pressureTps = p.pressureSummary.steady_tps ?? e.tps ?? '-';
+        const stability = p.businessSummary.cv_percent == null ? '-' : `${text(Number(p.businessSummary.cv_percent).toFixed(2))}% CV`;
+        const alertState = run?.result?.sysinsight_state || {};
+        const currentAlert = !!(alertState.alert_observed ?? alertState.alert_firing ?? m.alert_firing);
+        const currentIncidents = (run?.result?.sysinsight_state?.current_incidents || []).length > 0;
+        let delta = '-';
+        if (name === 'pressure_after' && comparison.tuning_gain_tps != null) {
+          delta = `${signedMetric(comparison.tuning_gain_tps)} TPS（${percent(comparison.tuning_gain_ratio)}）`;
+        }
+        let conclusion = 'No external pressure';
+        if (name === 'pressure_before') {
+          conclusion = currentAlert || currentIncidents ? 'Pressure active; alert triggered/recorded' : 'Pressure active; no alert sampled yet';
+        } else if (name === 'pressure_after') {
+          if (active && run?.phase === name) conclusion = tuningApplied(tuning.status) ? 'Pressure active; observing post-tuning TPS' : 'Pressure active; candidate not applied';
+          else if (comparison.tuning_gain_tps != null) conclusion = comparison.improved_under_pressure ? 'Pressure active; TPS higher after tuning' : 'Pressure active; no gain this round';
+          else conclusion = 'Pressure active; waiting for complete results';
+        }
+        return `<tr><td>${text(phaseLabel(name))}</td><td>${text(businessTps)}</td><td class="${name === 'pressure_after' && comparison.improved_under_pressure && comparison.same_pressure_observed !== false ? 'ok' : ''}">${text(delta)}</td><td>${text(c.latency_ms == null ? '-' : Number(c.latency_ms).toFixed(2))}</td><td>${text(pressureTps)}</td><td>${text(stability)}</td><td>${text(p.controlCode ?? '-')}${p.externalCode == null ? '' : ' / ' + text(p.externalCode)}</td><td>${text(conclusion)}</td></tr>`;
+      });
+      $('tpccResults').innerHTML = rows.join('');
+    }
+
+    function renderHistory(status) {
+      $('runHistory').innerHTML = (status.runs || []).map(v => `<tr><td>${text(when(v.requested_at))}</td><td>${text(kindLabel(v.kind))}</td><td>${text(v.scenario_id || v.title || '-')}</td><td>${pill(v.status)}</td><td>${text(phaseLabel(v.phase))}</td><td class="sql">${text(v.error || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No audit records yet</td></tr>';
+    }
+
+    async function refreshAll(manual = false) {
+      if (refreshInFlight) {
+        if (manual) refreshQueued = true;
+        return;
+      }
+      refreshInFlight = true;
+      const refreshButton = $('refreshButton');
+      if (manual && refreshButton) { refreshButton.disabled = true; refreshButton.textContent = 'Refreshing...'; }
+      try {
+        if (!catalog) { catalog = await get('/api/v1/lab/catalog'); loadCatalog(); }
+        const status = await get('/api/v1/lab/status');
+        renderCards(status); renderTpcc(status); renderHistory(status);
+      } catch (e) { message('Refresh failed: ' + e.message, true); }
+      finally {
+        refreshInFlight = false;
+        if (manual && refreshButton) { refreshButton.disabled = false; refreshButton.textContent = 'Refresh'; }
+        if (refreshQueued) { refreshQueued = false; refreshAll(false); }
+      }
+    }
+
+    async function startMode(mode) {
+      const label = mode === 'baseline' ? 'Run baseline' : 'Pressure + baseline';
+      try {
+        const v = await post('/api/v1/actions/lab/tpcc/continuous', {
+          mode,
+          scenario_id: $('tpccScenario').value,
+          normal_clients: $('normalClients').value,
+          pressure_clients: $('pressureClients').value
+        });
+        selectedRun.sysinsight = v.run?.run_id || '';
+        if (v.status === 'already_running') {
+          message(`${label} is already running.`);
+        } else if (mode === 'baseline') {
+          message('Baseline started; it keeps running until you switch to pressure mode or stop it.');
+        } else {
+          message('Pressure + baseline started; automatic tuning runs after about 120 seconds, then the tuned configuration keeps running.');
+        }
+        await refreshAll();
+      } catch (e) { message(`${label} failed: ` + e.message, true); }
+    }
+    function startBaseline() { return startMode('baseline'); }
+    function startPressure() { return startMode('pressure'); }
+
+    async function stopCurrent(kind) {
+      try {
+        const status = await get('/api/v1/lab/status'); const run = currentRun(status, kind);
+        if (!run) return;
+        await post('/api/v1/actions/lab/stop', {run_id: run.run_id}); message('Stop requested for ' + kind + ' experiment.'); await refreshAll();
+      } catch (e) { message('Stop failed: ' + e.message, true); }
+    }
+
+    async function resetDatabase() {
+      if (!confirm('Reset the experiment whitelist parameters? The database will not be restarted.')) return;
+      try { const v = await post('/api/v1/actions/lab/reset-database'); $('databaseResult').textContent = jsonText(v); message('Database experiment parameters processed.'); } catch (e) { message('Parameter reset failed: ' + e.message, true); }
+    }
+
+    refreshAll(); setInterval(refreshAll, 2000);
+  </script>
+</body>
+</html>

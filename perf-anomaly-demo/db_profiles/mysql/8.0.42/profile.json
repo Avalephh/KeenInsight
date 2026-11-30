@@ -1,9 +1,9 @@
 {
   "dbms": "mysql",
-  "version": "8.0.36",
+  "version": "8.0.42",
   "display_name": "MySQL",
-  "kernel_info": "mysql Ver 8.0.36 for Linux on x86_64 (MySQL Community Server - GPL)",
-  "hardware_info": "4 vCPUs and 15 GiB RAM",
+  "kernel_info": "mysql  Ver 8.0.42-0ubuntu0.20.04.1 for Linux on x86_64 ((Ubuntu))",
+  "hardware_info": "4 vCPUs and 30.82 GiB RAM; the live resource snapshot is supplied separately",
   "unit_note": "Use the units expected by the original MySQL SysInsight parameter files.",
   "constraints_key": "MySQL_Parameters",
   "knowledge_source": {

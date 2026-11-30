@@ -217,7 +217,7 @@ python3 sysinsight_original_llm.py \
   --case-result results/tpcc_external/<run>/<case>/case_result.json \
   --dbms postgresql --db-version 12 --dry-run
 
-# 切换回原始 MySQL 8.0.36 profile
+# 切换回原始 MySQL 8.0.42 profile
 python3 sysinsight_original_llm.py \
   --case-result results/tpcc_external/<run>/<case>/case_result.json \
   --dbms mysql --db-version 8.0 --dry-run

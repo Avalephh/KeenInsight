@@ -3153,18 +3153,28 @@ class BridgeHTTPHandler(BaseHTTPRequestHandler):
                 if self.mode == "zh":
                     self._public_redirect(int(getattr(self.bridge.args, "http_port_zh_lab", 8005)), self.path)
                     return
-                ui_path = ROOT / "bridge_ui.html"
+                english_mysql = (
+                    self.mode != "zh_lab"
+                    and str(getattr(self.bridge.args, "dbms", "postgresql")).lower() in {"mysql", "mariadb"}
+                )
+                ui_name = "bridge_ui_en.html" if english_mysql else "bridge_ui.html"
+                ui_path = ROOT / ui_name
                 if ui_path.exists():
                     body = ui_path.read_bytes()
                 else:
-                    body = b"<h1>SysInsight DREAM bridge</h1><p>bridge_ui.html is missing</p>"
+                    body = b"<h1>SysInsight DREAM bridge</h1><p>management UI is missing</p>"
                 self._send_bytes(200, body, "text/html; charset=utf-8")
                 return
             if path in {"/lab", "/experiment"}:
                 if self.mode == "zh":
                     self._public_redirect(int(getattr(self.bridge.args, "http_port_zh_lab", 8005)), self.path)
                     return
-                ui_path = ROOT / "experiment_lab.html"
+                english_mysql = (
+                    self.mode != "zh_lab"
+                    and str(getattr(self.bridge.args, "dbms", "postgresql")).lower() in {"mysql", "mariadb"}
+                )
+                lab_name = "experiment_lab_en.html" if english_mysql else "experiment_lab.html"
+                ui_path = ROOT / lab_name
                 if ui_path.exists():
                     body = ui_path.read_bytes()
                 else:

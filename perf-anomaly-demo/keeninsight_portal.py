@@ -622,7 +622,7 @@ class KeenInsightPortal:
             from db_profile import resolve_profile, profile_summary
             profile = profile_summary(resolve_profile(
                 getattr(self.bridge.args, "dbms", "mysql"),
-                getattr(self.bridge.args, "pg_version", "8.0.36"),
+                getattr(self.bridge.args, "pg_version", "8.0.42"),
             ))
         except Exception:
             profile = {}

@@ -388,7 +388,7 @@ def train_mysql(source, destination):
         "datasetSha256": sha(destination / "training_provenance.json"),
         "versions": {"sklearn": sklearn.__version__, "shap": shap.__version__,
                      "numpy": np.__version__, "joblib": joblib.__version__},
-        "scope": "MySQL 8.0.36 local TPC-C-shaped workload, calibrated for the six fixed demo scenarios.",
+        "scope": "MySQL 8.0.42 local TPC-C-shaped workload, calibrated for the six fixed demo scenarios.",
         "limitations": [
             "Limited local benchmark data; held-out validation is not an online guarantee.",
             "Scenario calibration is limited to the six fixed demo scenarios; unknown scenarios are marked unsupported.",

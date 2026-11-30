@@ -22,19 +22,19 @@
     {
       "title": "打开实验控制台（触发 TPCC / DREAM）",
       "type": "link",
-      "url": "http://127.0.0.1:9108/lab",
+      "url": "http://123.56.83.97:8008/lab",
       "targetBlank": true
     },
     {
       "title": "打开联动管理控制台",
       "type": "link",
-      "url": "http://127.0.0.1:9108/ui",
+      "url": "http://123.56.83.97:8008/ui",
       "targetBlank": true
     },
     {
       "title": "查看联动 API 状态 JSON",
       "type": "link",
-      "url": "http://127.0.0.1:9108/api/v1/status",
+      "url": "http://123.56.83.97:8006/api/v1/status",
       "targetBlank": true
     }
   ],
@@ -381,7 +381,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "### 自动链路\n\n1. Prometheus 告警进入 firing 后，桥接进程保存事件并异步启动 SysInsight 分析。\n2. 采集 `pg_stat_statements` 和 `pg_stat_activity` 作为告警诊断证据；仍 active 的语句只记录。\n3. SysInsight 通过 perf 差分、源码关联和 LLM 生成系统参数候选，执行真实复测；只有通过校验且收益达标的候选才进入应用/恢复流程。\n\n点击仪表盘顶部的“打开联动管理控制台”，可查看动作时间线和最近采集状态。"
+        "content": "### 自动链路\n\n1. Prometheus 告警进入 firing 后，桥接进程保存事件并异步启动 SysInsight 分析。\n2. 采集 `performance_schema.events_statements_summary_by_digest` 和 `performance_schema.threads` 作为告警诊断证据；仍 active 的语句只记录。\n3. SysInsight 通过 perf 差分、源码关联和 LLM 生成 MySQL 系统参数候选，执行真实复测；只有通过校验且收益达标的候选才进入应用/恢复流程。\n\n点击仪表盘顶部的“打开联动管理控制台”，可查看动作时间线和最近采集状态。"
       }
     }
   ],

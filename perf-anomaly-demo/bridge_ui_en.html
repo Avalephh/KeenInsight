@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SysInsight System Tuning Automation Management</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f5f7fb; color: #202938; }
+    header { padding: 20px 28px; background: #172033; color: white; display: flex; align-items: center; gap: 12px; }
+    header h1 { margin: 0; font-size: 21px; flex: 1; }
+    main { padding: 20px 28px 40px; max-width: 1500px; margin: auto; }
+    button { border: 0; border-radius: 5px; padding: 8px 12px; cursor: pointer; background: #2f6fed; color: white; }
+    button.secondary { background: #536174; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .card, section { background: white; border: 1px solid #e1e6ef; border-radius: 8px; box-shadow: 0 1px 3px #17203312; }
+    .card { padding: 15px; } .card .value { font-size: 25px; font-weight: 650; margin-top: 4px; }
+    .ok { color: #16834c; } .bad { color: #c43d52; } .muted { color: #718096; }
+    section { margin: 16px 0; overflow: hidden; } section h2 { margin: 0; padding: 13px 15px; font-size: 16px; background: #f9fafc; border-bottom: 1px solid #e8ecf2; }
+    .section-body { padding: 12px 15px; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 720px; } th, td { border-bottom: 1px solid #edf0f5; padding: 8px; text-align: left; vertical-align: top; } th { color: #5c687a; font-weight: 600; white-space: nowrap; }
+    td.detail { max-width: 620px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; font-size: 12px; }
+    .pill { display: inline-block; padding: 2px 7px; border-radius: 10px; background: #e9eef8; font-size: 12px; } .pill.active, .pill.completed { background: #dff5e9; color: #12683e; } .pill.failed, .pill.blocked { background: #fde5e8; color: #9c263a; }
+    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } #updated { margin-left: auto; }
+  </style>
+</head>
+<body>
+  <header><h1>SysInsight System Tuning Automation Management</h1><a href="/keeninsight/" style="color:#bed5ff">KeenInsight live results</a><button class="secondary" onclick="refresh()">Refresh</button><button onclick="collect(false)">Collect now</button></header>
+  <main>
+    <div class="toolbar"><span id="summary" class="muted">Loading...</span><span id="updated" class="muted"></span></div>
+    <div id="cards" class="cards"></div>
+    <section><h2>Background action timeline</h2><div class="section-body"><table><thead><tr><th>Time</th><th>Component</th><th>Action</th><th>Status</th><th>Object / detail</th></tr></thead><tbody id="events"></tbody></table></div></section>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const text = value => esc(value === undefined || value === null ? '' : value);
+    async function get(path) { const r = await fetch(path); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+    async function post(path, body = {}) { const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); const v = await r.json(); if (!r.ok) throw new Error(v.error || JSON.stringify(v)); return v; }
+    const statusLabels = { completed: 'Completed', running: 'Running', queued: 'Queued', failed: 'Failed', stopped: 'Stopped', blocked: 'Blocked', active: 'Active', applied: 'Applied', applied_and_restored: 'Applied and restored', session_only_applied_and_ended: 'Session-only applied and ended', skipped: 'Skipped', ok: 'OK', error: 'Error', unknown: 'Unknown' };
+    const componentLabels = { sysinsight: 'SysInsight' };
+    const eventLabels = { 'incident.started': 'Incident started', 'incident.finished': 'Incident completed' };
+    function pill(value) { const s = String(value || 'unknown'); return `<span class="pill ${esc(s)}">${text(statusLabels[s] || s)}</span>`; }
+    function when(value) { return value ? new Date(value).toLocaleString() : '-'; }
+    function showError(error) { $('summary').textContent = 'Action failed: ' + error.message; $('summary').className = 'bad'; }
+    async function collect(force) { try { await post('/api/v1/actions/collect', {force_alert: !!force}); await refresh(); } catch (e) { showError(e); } }
+    function renderCards(s) {
+      const counts = s.state?.counts || {}, svc = s.service || {}, alert = s.alert || {}, collection = s.last_collection || {};
+      const incidents = counts.incidents || {};
+      const values = [
+        ['Bridge process', svc.name ? 'Running' : 'Unknown', svc.name ? 'ok' : 'bad'],
+        ['SysInsight alert', alert.firing ? 'FIRING' : 'Normal', alert.firing ? 'bad' : 'ok'],
+        ['Alert incidents', incidents.total || 0, ''],
+        ['LLM API', svc.api_configured ? 'Configured' : 'Not configured', svc.api_configured ? 'ok' : 'bad'],
+        ['Full chain', svc.sysinsight_full_chain ? 'Enabled' : 'Disabled', svc.sysinsight_full_chain ? 'ok' : ''],
+        ['Last collection', collection.collected_at ? when(collection.collected_at) : 'None', s.last_collection_error ? 'bad' : ''],
+      ];
+      $('cards').innerHTML = values.map(v => `<div class="card"><div class="muted">${text(v[0])}</div><div class="value ${v[2]}">${text(v[1])}</div></div>`).join('');
+      $('summary').textContent = `Database ${s.database?.name || '-'} / schema ${s.database?.schema || '-'}; model ${svc.api_model || '-'}${s.last_collection_error ? '; collection error: ' + s.last_collection_error : ''}`;
+      $('summary').className = 'muted'; $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    }
+    function renderEvents(rows) { $('events').innerHTML = rows.map(e => `<tr><td>${text(when(e.occurred_at))}</td><td>${text(componentLabels[e.component] || e.component)}</td><td>${text(eventLabels[e.event_type] || e.event_type)}</td><td>${pill(e.status)}</td><td class="detail">${text(JSON.stringify(e.data || {}))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No actions yet</td></tr>'; }
+    async function refresh() { try { const [s,e] = await Promise.all([get('/api/v1/status?limit=50'),get('/api/v1/events?limit=80')]); renderCards(s); renderEvents(e.events || []); } catch (e) { showError(e); } }
+    refresh(); setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

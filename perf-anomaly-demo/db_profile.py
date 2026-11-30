@@ -36,10 +36,12 @@ def _normalise_dbms(value: str) -> str:
 
 def _normalise_version(dbms: str, version: Optional[str]) -> str:
     if version is None or not str(version).strip():
-        return "8.0.36" if dbms == "mysql" else "12"
+        return "8.0.42" if dbms == "mysql" else "12"
     value = str(version).strip().lower()
-    if dbms == "mysql" and value in {"8", "8.0", "8.0.x"}:
-        return "8.0.36"
+    if dbms == "mysql" and value in {"8", "8.0", "8.0.x", "8.0.36"}:
+        # The original SysInsight MySQL knowledge base was labelled 8.0.36;
+        # this demo's server and indexed source tree are both 8.0.42.
+        return "8.0.42"
     if dbms == "postgresql":
         if value.startswith("postgresql-"):
             value = value[len("postgresql-"):]

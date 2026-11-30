@@ -21,31 +21,31 @@
   "links": [
     {
       "title": "① 打开系统调优实验台",
-      "url": "http://123.56.83.97:8001/lab",
+      "url": "http://123.56.83.97:8008/lab",
       "type": "link",
       "targetBlank": true
     },
     {
       "title": "② 打开产品门户 / 调优历史",
-      "url": "http://123.56.83.97:8001/keeninsight/template.html",
+      "url": "http://123.56.83.97:8007/keeninsight/template.html",
       "type": "link",
       "targetBlank": true
     },
     {
       "title": "③ 打开联动管理",
-      "url": "http://123.56.83.97:8001/ui",
+      "url": "http://123.56.83.97:8008/ui",
       "type": "link",
       "targetBlank": true
     },
     {
-      "title": "④ 主机 / PostgreSQL 监控",
-      "url": "http://123.56.83.97:8002/d/local-postgresql-demo/582e36f",
+      "title": "④ 主机 / MySQL 监控",
+      "url": "http://123.56.83.97:8002/d/local-mysql-demo",
       "type": "link",
       "targetBlank": true
     },
     {
       "title": "⑤ 告警联动状态",
-      "url": "http://123.56.83.97:8002/d/sysinsight-dream-automation/84c3106",
+      "url": "http://123.56.83.97:8002/d/sysinsight-mysql-dream-automation",
       "type": "link",
       "targetBlank": true
     }
@@ -1051,7 +1051,7 @@
       "id": 141,
       "options": {
         "mode": "markdown",
-        "content": "### 演示顺序\n1. 打开 [系统调优实验台](http://123.56.83.97:8001/lab)，选择 TPCC 场景，运行“基线 → 压力调优前 → 压力调优后”。\n2. 本看板每 5 秒刷新：先看阶段与目标业务 TPS 曲线，再看压力下调优前后对比和提升。\n3. 打开 [产品门户](http://123.56.83.97:8001/keeninsight/template.html) 查看调优历史；每行“详情”会展开配置、三阶段 TPS、候选来源、应用/恢复和告警证据。\n4. 打开 [联动管理](http://123.56.83.97:8001/ui) 查看告警时间线；告警详情包含 perf 调用链、函数差分、SHAP、参数候选和复测/恢复证据。\n\n**提示：** 演示建议用默认 60 秒基线 + 180 秒压力（前后各 90 秒）；短于 15 秒的阶段可能只被 Prometheus 抓到 0–1 个点。",
+        "content": "### 演示顺序\n1. 打开 [系统调优实验台](http://123.56.83.97:8008/lab)，选择 TPCC 场景，运行“基线”或“压力+基线”。\n2. 本看板每 5 秒刷新：先看阶段与目标业务 TPS 曲线，再看压力下调优前后对比和提升。\n3. 打开 [产品门户](http://123.56.83.97:8007/keeninsight/template.html) 查看调优历史；每行“详情”会展开配置、三阶段 TPS、候选来源、应用/恢复和告警证据。\n4. 打开 [联动管理](http://123.56.83.97:8008/ui) 查看告警时间线；告警详情包含 perf 调用链、函数差分、SHAP、参数候选和复测/恢复证据。\n\n**提示：** “压力+基线”会持续施压；约 120 秒后自动应用已校验候选并继续以调优后配置运行，点击“停止”或切换“运行基线”恢复。短于 15 秒的阶段可能只被 Prometheus 抓到 0–1 个点。",
         "showTitle": false
       }
     }
