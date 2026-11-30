@@ -137,7 +137,7 @@
     return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p></div>`;
   }
 
-  function renderParameterKnowledge(pk){
+  function renderParameterKnowledge(pk,d){
     const contextLabels={data_flow:'数据流',control_flow:'控制流'};
     const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
     const scopeLabels={global:'全局',session:'会话'};
@@ -151,13 +151,21 @@
       ]);
       const chain=p.codeChain;
       const chainHtml=chain?`<details class="knob-evidence"><summary>关联代码链</summary><div style="line-height:1.9">${(chain.phases||[]).map(ph=>`<div>${esc(phaseLabels[ph.phase]||ph.phase)}：${(ph.functions||[]).map(x=>esc(x.function)).join(' → ')}</div>`).join('')}</div></details>`:'';
-      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设：</strong>${esc(p.reason||'暂无')}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context||'—')}。</p><div style="margin-top:8px"><strong>源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
+      const observed=(chain?.phases||[]).flatMap(ph=>ph.functions||[]).filter(n=>Number(n.sampleRate)>=1&&Number(n.diffFromMean)>0).sort((a,b)=>Number(b.diffFromMean)-Number(a.diffFromMean)).slice(0,3).map(n=>`${n.function}（${number(n.sampleRate)}%，Δ ${number(n.diffFromMean)} pp）`).join('、');
+      const pathText=(chain?.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>`${phaseLabels[ph.phase]||ph.phase}：${(ph.functions||[]).slice(0,6).map(x=>x.function).join(' → ')}`).join('；');
+      const c=d?.comparison||{}, lc=d?.relatedLabRun?.comparison||{};
+      const validation=[
+        c.baseline_ms!=null&&c.tuned_ms!=null?`候选复测的只读 SQL 中位耗时 ${number(c.baseline_ms)} → ${number(c.tuned_ms)} ms`:'',
+        lc.pressure_before_tps!=null&&lc.pressure_after_tps!=null?`同压实验目标业务 TPS ${number(lc.pressure_before_tps)} → ${number(lc.pressure_after_tps)}（${number((lc.tuning_gain_ratio||0)*100)}%）`:'',
+      ].filter(Boolean).join('；');
+      const hypothesis=`${observed?`差分画像中 ${observed} 升高；`:''}${pathText?`源码路径为 ${pathText}。`:''}${p.reason||''}${validation?` ${validation}；`:' '}多个参数组合应用，结果只能说明与这条代码链一致，不能单独归因于 ${p.parameter}。`;
+      return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设：</strong>${esc(hypothesis)}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context==='MySQL global or session variable'?'MySQL 全局/会话变量':manual.context||'—')}。</p><div style="margin-top:8px"><strong>源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
     }).join('');
     return `<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数，并把参数手册知识、源码关联和已生成的语意假设放在一起。</p>${cards}`;
   }
 
   function renderKnowledgeBase(d){
-    if(d.parameterKnowledge?.parameters?.length) return renderParameterKnowledge(d.parameterKnowledge);
+    if(d.parameterKnowledge?.parameters?.length) return renderParameterKnowledge(d.parameterKnowledge,d);
     const rows=(d.functionCodeExamples||[]).filter(row=>row&&typeof row==='object');
     if(!rows.length) return empty('暂无源码证据');
     const changed=new Set(((d.tuningRationale||{}).actions||[]).map(a=>String(a.parameter||'')));
