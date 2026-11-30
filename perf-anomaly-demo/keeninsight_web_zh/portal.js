@@ -123,7 +123,7 @@
     if(!r) return '';
     const root=r.root_cause?`<div class="ki-tuning-root">${esc(r.root_cause)}</div>`:'';
     const validation=r.validation?`<h3>复测结果</h3><div class="ki-tuning-validation">${esc(r.validation)}</div>`:'';
-    return `<div class="ki-tuning-rationale">${root}${validation}<p class="ki-sample-note">以上说明由 ${esc(r.model||'gpt-6.1-sol')} 基于本次候选理由、参数证据和复测结果生成；各参数的具体调优原因已移到下方调优操作中。</p></div>`;
+    return `<div class="ki-tuning-rationale">${root}${validation}</div>`;
   }
 
   function renderEvidenceExplanation(d){
@@ -200,7 +200,7 @@
     const rules=`<div style="background:#f7f8fa;padding:16px;border-radius:6px"><div style="font-size:12px;color:#86909c;margin-bottom:8px">${shown(rule.name)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${[['Host',shown(data.host)],['Actual value',shown(rule.actual)],['Trigger state (historical)',tag(rule.state||'not_retained')],['Workflow status',tag(data.rawStatus)]].map(([k,v])=>`<div><div style="font-size:11px;color:#86909c">${k}</div><div style="font-size:14px;font-weight:600;color:#282f38">${v}</div></div>`).join('')}</div></div>`;
     const functions=d.differentialProfiling?.key_functions||[];
     const max=Math.max(1,...functions.map(f=>Math.abs(Number(f['Diff From Mean'])||0)));
-    const profiling=functions.length?'<p class="ki-sample-note">Original profiler sample-rate units; inclusive recursion may exceed 100. Normal mean reconstructed from the recorded signed difference. Bar: relative absolute difference, not SHAP.</p><div class="profiling-row header"><div>Function Name</div><div>Normal</div><div>Abnormal</div><div>Difference</div><div>Diff Degree</div></div>'+functions.map(f=>{
+    const profiling=functions.length?'<div class="profiling-row header"><div>Function Name</div><div>Normal</div><div>Abnormal</div><div>Difference</div><div>Diff Degree</div></div>'+functions.map(f=>{
       const rate=Number(f['Sample Rate']),delta=Number(f['Diff From Mean'])*(f.Change===1?1:-1),normal=rate-delta;
       return `<div class="profiling-row"><div class="profiling-function">${esc(f.Function)}</div><div class="profiling-value">${number(normal)}</div><div class="profiling-value">${number(rate)}</div><div class="profiling-diff ${delta>=0?'high':'low'}">${delta>=0?'+':''}${number(delta)}</div><div class="profiling-bar"><div class="profiling-bar-fill ${delta>=0?'high':'low'}" style="width:${Math.min(100,Math.abs(delta)/max*100)}%"></div></div></div>`;
     }).join(''):empty('No differential sampling evidence retained.');
@@ -216,8 +216,8 @@
     const sourceHot=hotList.filter(hasSource), systemHot=hotList.filter(f=>!hasSource(f));
     const hot=sourceHot.map(renderHot).join('');
     const systemList=systemHot.slice(0,100).map(renderHot).join('');
-    const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>系统 / 运行时 / 内核帧（${systemHot.length}）· 无 MySQL 源码</summary><p class="ki-sample-note">这些是 perf 采样到的系统调用、C/C++ 运行时、Linux 内核或后台线程帧，不是 MySQL 源码函数；展开仅在需要时查看。</p>${systemList}</details>`:'';
-    const hotNote=d.hotFunctionsDerived?'<p class="ki-sample-note">该告警没有差分采样结果，以下函数由运行时 perf 调用链和源码关联生成。</p>':'';
+    const systemDetails=systemHot.length?`<details class="ki-system-frames"><summary>系统 / 运行时 / 内核帧（${systemHot.length}）· 无 MySQL 源码</summary>${systemList}</details>`:'';
+    const hotNote=d.hotFunctionsDerived?'':'';
     const rawFunctions=hotList.length?hotNote+hot+systemDetails:'';
     const codeInsightHtml=renderCodeInsight(d.codeInsight);
     const functionsHtml=codeInsightHtml
@@ -225,7 +225,7 @@
       : (hotList.length?rawFunctions:empty(data.rawStatus==='skipped'
         ?'该告警被跳过：采样窗口内没有存活的业务后端，因此没有函数证据。'
         :'该告警在函数采样前中断，没有可用的函数证据。'));
-    const backfillNote=d.backfillGenerated?'<p class="ki-sample-note">该告警的差分画像、SHAP 和函数分析由保留的 perf 数据事后生成；调优候选与前后对比仍以原始流程记录为准。</p>':'';
+    const backfillNote=d.backfillGenerated?'':'';
     const interrupted=d.backfillGenerated||(d.stages||[]).some(s=>['running','failed'].includes(String(s.status)));
     const normalizeKnob=v=>{
       let value=String(v??'').trim().replace(/^['"]|['"]$/g,''),lower=value.toLowerCase();
@@ -252,8 +252,8 @@
     let shap=empty('暂无 SHAP 证据');
     if(s?.status==='completed'&&s.features?.length){
       const max=Math.max(...s.features.map(f=>Math.abs(f.shapValue)),1e-12);
-      const lowConfidence=s.reliability?.status==='low_confidence'?'<p class="ki-sample-note">低置信度模型：当前训练集场景/样本覆盖有限；归因仅用于查看，不作为 LLM 调优依据。</p>':'';
-      shap=`${lowConfidence}<p class="ki-sample-note">绿色表示模型预测升高，红色表示降低。单位为百分点（pp）。</p>`+s.features.map(f=>{
+      const lowConfidence=s.reliability?.status==='low_confidence'?'':'';
+      shap=`${lowConfidence}`+s.features.map(f=>{
         const positive=f.shapValue>=0,width=Math.abs(f.shapValue)/max*50;
         return `<div class="shap-feature"><div class="shap-name" title="${esc((f.parameters||[]).join(', '))}">${esc(f.name)}</div><div class="shap-value">${f.isAggregate?'aggregate':number(f.value)}</div><div class="shap-bar ki-shap-diverging"><div class="shap-bar-fill ${positive?'low':'high'}" style="position:absolute;left:${positive?50:50-width}%;width:${width}%"></div></div><div class="shap-impact" style="color:${positive?'#008943':'#c62c20'}">${positive?'+':''}${number(f.shapValue*100,3)} pp</div></div>`;
       }).join('');
@@ -312,7 +312,7 @@
     const relatedExamples=exampleRows.length?panel('相关参数与源码证据',table(['参数','类型','位置','源码行'],exampleRows)):'';
     const chainRows=chains.map(c=>[number(c.samples,0),esc((c.frames||[]).join(' → ').slice(0,800))]);
     const relatedChains=chainRows.length?panel('相关运行时调用链',table(['样本数','调用路径'],chainRows)):'';
-    showModal(name, summary+'<p class="ki-sample-note">正在读取源码说明…</p>');
+    showModal(name, summary+'');
     let detail=null,loadError='';
     try {
       const response=await fetch('/api/v1/keeninsight/functionDetails/'+encodeURIComponent(name),{cache:'no-store'});
@@ -330,11 +330,11 @@
     summary=kv([['函数',esc(name)],['源码位置',esc(resolvedLocation)],['证据来源',esc(evidence)],['采样率',shown(hot['Sample Rate'])],['相对均值差',shown(hot['Diff From Mean'])]]);
     const model=detail.descriptionModel?` · ${esc(detail.descriptionModel)}`:'';
     const descriptionTitle=detail.descriptionSource==='llm'?`函数说明（AI 生成${model}）`:detail.descriptionSource==='source_comment'?'函数说明（数据库源码注释原文）':'函数说明';
-    const description=detail.description?`<p class="ki-function-description">${esc(detail.description)}</p>`:'<p class="ki-sample-note">暂无函数说明；源码中没有注释，AI 说明也未能生成。</p>';
+    const description=detail.description?`<p class="ki-function-description">${esc(detail.description)}</p>`:'';
     const signature=detail.signature?`<h3>函数签名</h3><pre class="ki-code">${esc(detail.signature)}</pre>`:'';
     const numbered=String(detail.excerpt||'').split('\n').map((line,index)=>String((detail.excerptStartLine||1)+index).padStart(5,' ')+'  '+line).join('\n');
     const excerpt=numbered?`<h3>源码片段</h3><pre class="ki-code">${esc(numbered)}</pre>`:'';
-    const sourceNotice=!detail.file&&detail.sourceScope?`<p class="ki-sample-note">${esc(detail.locationNote||sourceScopeLabel(detail.sourceScope))}</p>`:'';
+    const sourceNotice=!detail.file&&detail.sourceScope?``:'';
     showModal(name, `<div class="ki-function-detail">${summary}${sourceNotice}<h3>${descriptionTitle}</h3>${description}${signature}${relatedExamples}${relatedChains}${excerpt}</div>`);
   }
 
