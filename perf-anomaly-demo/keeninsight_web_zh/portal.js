@@ -41,6 +41,22 @@
   const refreshButton=[...actions.querySelectorAll('button')].find(b=>b.textContent.trim()==='Refresh');
   if(refreshButton)refreshButton.id='ki-refresh';
   else actions.insertAdjacentHTML('beforeend','<button class="btn btn-default ki-button" id="ki-refresh">Refresh</button>');
+  const languagePorts={'8006':'8007','8007':'8006','8001':'8004','8004':'8001'};
+  const languagePort=languagePorts[String(location.port)];
+  if(languagePort){
+    const languageLink=document.createElement('a');
+    languageLink.className='btn btn-default ki-button';
+    languageLink.style.textDecoration='none';
+    languageLink.style.display='inline-flex';
+    languageLink.style.alignItems='center';
+    languageLink.href=location.protocol+'//'+location.hostname+':'+languagePort+location.pathname+location.search+location.hash;
+    languageLink.textContent=(languagePort==='8006'||languagePort==='8001')?'English':'中文';
+    languageLink.title=languageLink.textContent==='中文'?'切换到中文':'Switch to English';
+    languageLink.setAttribute('aria-label',languageLink.title);
+    languageLink.setAttribute('data-ki-language',languagePort);
+    if(refreshButton&&refreshButton.parentNode===actions)actions.insertBefore(languageLink,refreshButton);
+    else actions.appendChild(languageLink);
+  }
   actions.insertAdjacentHTML('beforeend','<button class="btn btn-default ki-button" id="ki-export">Export JSON</button>');
   header.insertAdjacentHTML('afterend','<div class="ki-live-meta"><span id="ki-updated">Connecting…</span><span>Live records · 24 h history</span></div><div class="ki-banner" id="ki-error" role="alert"></div>');
   const disabled=(node,why='Read-only: no management API is connected')=>{node.disabled=true;node.setAttribute('aria-disabled','true');node.title=why;};
