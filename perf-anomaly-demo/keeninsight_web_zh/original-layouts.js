@@ -14,7 +14,9 @@ window.KeenInsightLayouts = {
                             Trigger Status
                         </div>
                         <div class="detail-card">
-                            ${v.rules}
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                                ${v.rules}
+                            </div>
                         </div>
                     </div>
 
