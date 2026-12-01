@@ -96,3 +96,40 @@ button:disabled,select:disabled{opacity:.5;cursor:not-allowed!important}
 @media (max-width: 850px) {
     .tuning-result-compact { grid-template-columns: 1fr; }
 }
+
+/* v2 differential/SHAP density */
+.profiling-row {
+    grid-template-columns: 220px 110px 110px 110px minmax(0, 1.5fr);
+}
+.profiling-row.header {
+    font-size: 13px;
+}
+.profiling-function,
+.profiling-value,
+.profiling-diff {
+    font-size: 14px;
+}
+.shap-feature {
+    grid-template-columns: 250px 110px minmax(0, 1.5fr) 100px;
+}
+.shap-feature.shap-header {
+    padding: 9px 0;
+    background: #f7f8fa;
+    font-size: 13px;
+    font-weight: 600;
+    color: #4e5969;
+}
+.shap-feature.shap-header > div:nth-child(2),
+.shap-feature.shap-header > div:nth-child(4) {
+    text-align: right;
+}
+.shap-name,
+.shap-value {
+    font-size: 14px;
+}
+.shap-value {
+    text-align: right;
+}
+.shap-impact {
+    font-size: 14px;
+}

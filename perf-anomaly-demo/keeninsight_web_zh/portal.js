@@ -299,7 +299,8 @@
     if(s?.status==='completed'&&s.features?.length){
       const max=Math.max(...s.features.map(f=>Math.abs(f.shapValue)),1e-12);
       const lowConfidence=s.reliability?.status==='low_confidence'?'':'';
-      shap=`${lowConfidence}`+s.features.map(f=>{
+      const shapHeader='<div class="shap-feature shap-header"><div>函数名称</div><div>特征值</div><div>SHAP 贡献</div><div>影响 (pp)</div></div>';
+      shap=shapHeader+s.features.map(f=>{
         const positive=f.shapValue>=0,width=Math.abs(f.shapValue)/max*50;
         return `<div class="shap-feature"><div class="shap-name" title="${esc((f.parameters||[]).join(', '))}">${esc(f.name)}</div><div class="shap-value">${f.isAggregate?'aggregate':number(f.value)}</div><div class="shap-bar ki-shap-diverging"><div class="shap-bar-fill ${positive?'low':'high'}" style="position:absolute;left:${positive?50:50-width}%;width:${width}%"></div></div><div class="shap-impact" style="color:${positive?'#008943':'#c62c20'}">${positive?'+':''}${number(f.shapValue*100,3)} pp</div></div>`;
       }).join('');
