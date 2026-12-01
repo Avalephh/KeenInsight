@@ -232,26 +232,19 @@
   function alertDetail(data){
     const d=data.detailAnalysis||{},rule=d.triggeredRule||{},app=d.application||{},c=d.comparison||{};
     const rules=(()=>{
-      const rl=rule.labels||{}, lab=d.relatedLabRun||{};
-      const scenarioLabels={tp_payment_hot:'Payment hotspot',tp_stock_level_hot:'Stock Level hotspot',tp_stock_level_burst:'Stock Level burst',tp_full_mix_surge_high:'Five-transaction mixed surge',tp_wal_checkpoint:'WAL / checkpoint pressure',tp_order_status_hot:'Order Status hotspot'};
-      const phaseLabels={pressure_before:'Pre-tuning pressure',pressure:'Pressure tuning',pressure_after:'Post-tuning pressure',baseline:'Unpressured baseline'};
+      const rl=rule.labels||{};
+      const metric=rl.metric==='target_business_tps'?'Target business TPS':(rl.metric||'—');
       const actual=Number(rule.actual);
       const drop=rl.drop_percent;
-      const scenario=scenarioLabels[lab.scenario_id]||lab.title||lab.scenario_id||'—';
-      const seconds=(data.time&&data.finishedAt)?Math.max(0,Math.round((new Date(data.finishedAt)-new Date(data.time))/1000)):null;
-      const duration=seconds==null?'—':(seconds>=60?`${Math.floor(seconds/60)}m ${seconds%60}s`:`${seconds}s`);
-      const occurred=data.time?new Date(data.time).toLocaleString(undefined,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+      const phaseLabels={pressure_before:'Pre-tuning pressure',pressure:'Pressure tuning',pressure_after:'Post-tuning pressure',baseline:'Unpressured baseline'};
+      const friendly=rl.metric==='target_business_tps'?'MySQL target business TPS drop':(rule.name||'—');
       const items=[
-        ['Triggered metric',rl.metric==='target_business_tps'?'Target business TPS':(rl.metric||'—')],
+        ['Triggered metric',metric],
         ['Triggered value',Number.isFinite(actual)?number(actual,2)+' TPS':shown(rule.actual)],
         ['Trigger condition',drop?`${drop}% drop / 30s`:(rule.description||'—')],
-        ['Trigger phase',phaseLabels[rl.phase]||rl.phase||'—'],
-        ['Experiment',scenario],
-        ['Occurred at',occurred],
-        ['Duration',duration],
-        ['Processing status',tag(app.status||'not_applied')]
+        ['Trigger phase',phaseLabels[rl.phase]||rl.phase||'—']
       ];
-      return `<div style="background:#f7f8fa;padding:12px;border-radius:6px"><div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px"><div><div style="font-size:12px;color:#86909c;margin-bottom:4px">Triggered alert</div><div style="font-size:15px;font-weight:600;color:#282f38" title="${esc(data.host||'—')}">${shown(rule.name)}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${tag(rule.state||'not_retained')} ${tag(data.severity||'unknown')} ${tag(data.rawStatus||'unknown')}</div></div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 14px">${items.map(([k,v])=>`<div><div style="font-size:10px;color:#86909c;margin-bottom:1px">${k}</div><div style="font-size:13px;font-weight:600;color:#282f38;line-height:1.25;overflow-wrap:anywhere">${v}</div></div>`).join('')}</div></div>`;
+      return `<div style="background:#f7f8fa;padding:12px;border-radius:6px"><div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px"><div><div style="font-size:12px;color:#86909c;margin-bottom:4px">Triggered alert</div><div style="font-size:15px;font-weight:600;color:#282f38" title="${esc(rule.name||'')}">${friendly}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${tag(rule.state||'not_retained')} ${tag(data.severity||'unknown')} ${tag(data.rawStatus||'unknown')}</div></div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 14px">${items.map(([k,v])=>`<div><div style="font-size:10px;color:#86909c;margin-bottom:1px">${k}</div><div style="font-size:13px;font-weight:600;color:#282f38;line-height:1.25;overflow-wrap:anywhere">${v}</div></div>`).join('')}</div></div>`;
     })();
     const functions=d.differentialProfiling?.key_functions||[];
     const max=Math.max(1,...functions.map(f=>Math.abs(Number(f['Diff From Mean'])||0)));
