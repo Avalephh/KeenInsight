@@ -229,7 +229,28 @@
 
   function alertDetail(data){
     const d=data.detailAnalysis||{},rule=d.triggeredRule||{},app=d.application||{},c=d.comparison||{};
-    const rules=`<div style="background:#f7f8fa;padding:16px;border-radius:6px"><div style="font-size:12px;color:#86909c;margin-bottom:8px">${shown(rule.name)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${[['Host',shown(data.host)],['Actual value',shown(rule.actual)],['Trigger state (historical)',tag(rule.state||'not_retained')],['Workflow status',tag(data.rawStatus)]].map(([k,v])=>`<div><div style="font-size:11px;color:#86909c">${k}</div><div style="font-size:14px;font-weight:600;color:#282f38">${v}</div></div>`).join('')}</div></div>`;
+    const rules=(()=>{
+      const rl=rule.labels||{}, lab=d.relatedLabRun||{}, lc=lab.comparison||{};
+      const scenarioLabels={tp_payment_hot:'Payment 热点',tp_stock_level_hot:'Stock Level 热点',tp_stock_level_burst:'Stock Level 突发',tp_full_mix_surge_high:'五类交易混合突发',tp_wal_checkpoint:'WAL / checkpoint 压力',tp_order_status_hot:'Order Status 热点'};
+      const phaseLabels={pressure_before:'压力调优前',pressure:'压力调优中',pressure_after:'压力调优后',baseline:'无压基线'};
+      const actual=Number(rule.actual);
+      const drop=rl.drop_percent;
+      const scenario=scenarioLabels[lab.scenario_id]||lab.title||lab.scenario_id||'—';
+      const seconds=(data.time&&data.finishedAt)?Math.max(0,Math.round((new Date(data.finishedAt)-new Date(data.time))/1000)):null;
+      const duration=seconds==null?'—':(seconds>=60?`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`:`${seconds} 秒`);
+      const occurred=data.time?new Date(data.time).toLocaleString(undefined,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+      const items=[
+        ['触发指标',rl.metric==='target_business_tps'?'目标业务 TPS':(rl.metric||'—')],
+        ['触发值',Number.isFinite(actual)?number(actual,2)+' TPS':shown(rule.actual)],
+        ['触发条件',drop?`下降 ${drop}% / 30 秒`:(rule.description||'—')],
+        ['触发阶段',phaseLabels[rl.phase]||rl.phase||'—'],
+        ['实验场景',scenario],
+        ['发生时间',occurred],
+        ['持续时间',duration],
+        ['处理状态',tag(app.status||'not_applied')]
+      ];
+      return `<div style="background:#f7f8fa;padding:12px;border-radius:6px"><div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px"><div><div style="font-size:12px;color:#86909c;margin-bottom:4px">触发告警</div><div style="font-size:15px;font-weight:600;color:#282f38" title="${esc(data.host||'—')}">${shown(rule.name)}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${tag(rule.state||'not_retained')} ${tag(data.severity||'unknown')} ${tag(data.rawStatus||'unknown')}</div></div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 14px">${items.map(([k,v])=>`<div><div style="font-size:10px;color:#86909c;margin-bottom:1px">${k}</div><div style="font-size:13px;font-weight:600;color:#282f38;line-height:1.25;overflow-wrap:anywhere">${v}</div></div>`).join('')}</div></div>`;
+    })();
     const functions=d.differentialProfiling?.key_functions||[];
     const max=Math.max(1,...functions.map(f=>Math.abs(Number(f['Diff From Mean'])||0)));
     const profiling=functions.length?'<div class="profiling-row header"><div>Function Name</div><div>Normal</div><div>Abnormal</div><div>Difference</div><div>Diff Degree</div></div>'+functions.map(f=>{
