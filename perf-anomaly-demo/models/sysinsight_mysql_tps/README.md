@@ -13,7 +13,11 @@ during the pressure phase.
   measured baseline means are fitted on training folds and the model explains
   the residual variation from the perf profile.
 - Features: only MySQL source/function symbols; kernel, runtime, generated, and
-  background-thread frames are excluded.
+  background-thread frames are excluded. The MySQL JOIN planning functions
+  `JOIN::optimize`, `JOIN::make_join_plan` and `JOIN::estimate_rowcount` are
+  explicitly associated with `read_rnd_buffer_size` because the range optimizer
+  reaches the MRR buffer through `get_key_scans_params` /
+  `check_quick_select`; the supplement is recorded in the model manifest.
 - Method: `ExtraTreesRegressor` plus `shap.TreeExplainer` with
   `tree_path_dependent` background counts.
 - Validation: held-out collection rounds, with scenario baselines fitted only

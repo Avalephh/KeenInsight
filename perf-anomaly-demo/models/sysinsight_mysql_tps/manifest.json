@@ -1,9 +1,9 @@
 {
   "schemaVersion": "keeninsight.shap.v1",
-  "modelVersion": "mysql80-foreground-tps-74c63e8fd1651cd4",
+  "modelVersion": "mysql80-foreground-tps-3271c898452e3795",
   "modelType": "ExtraTreesRegressor + scenario-calibrated residual",
   "dbms": "mysql",
-  "createdAt": "2026-11-29T12:47:29.069468+00:00",
+  "createdAt": "2026-12-02T08:37:14.379382+00:00",
   "target": "foreground pressure TPS / foreground normal baseline TPS",
   "outputUnit": "TPS retention ratio",
   "featureUnit": "original inclusive perf sample-rate units, not CPU utilization percent",
@@ -81,6 +81,9 @@
     "Instruction:",
     "Item_func_group_concat::setup",
     "Item_sum::ram_limitation",
+    "JOIN::estimate_rowcount",
+    "JOIN::make_join_plan",
+    "JOIN::optimize",
     "LogEvent::",
     "LogEvent::LogEvent",
     "LogEvent::errcode",
@@ -1223,6 +1226,15 @@
     "Item_sum::ram_limitation": [
       "max_heap_table_size",
       "tmp_table_size"
+    ],
+    "JOIN::estimate_rowcount": [
+      "read_rnd_buffer_size"
+    ],
+    "JOIN::make_join_plan": [
+      "read_rnd_buffer_size"
+    ],
+    "JOIN::optimize": [
+      "read_rnd_buffer_size"
     ],
     "LogEvent::": [
       "binlog_cache_size",
@@ -4528,6 +4540,9 @@
     0.0,
     0.0,
     0.0,
+    0.2,
+    0.36,
+    0.63,
     0.0,
     0.0,
     0.0,
@@ -5491,6 +5506,9 @@
     0.0,
     0.0,
     0.0,
+    7.46,
+    9.59,
+    13.96,
     0.0,
     0.0,
     0.0,
@@ -6461,15 +6479,15 @@
         ]
       }
     ],
-    "maeRetentionRatio": 0.03222647786305924,
-    "maePercentagePoints": 3.2226477863059237,
-    "r2": 0.9557403722619463,
+    "maeRetentionRatio": 0.03198233258734109,
+    "maePercentagePoints": 3.198233258734109,
+    "r2": 0.9560135606033783,
     "rows": 54,
     "roundGroups": 9,
     "scenarioGroups": 6
   },
-  "modelSha256": "74c63e8fd1651cd44333d288afa674e87063d41e7b8da78609ea6801fc946f30",
-  "datasetSha256": "67c54c3badc78e5c57ad8aa863e5883bde4b4f411b7392d09961e2e6a8e49cb4",
+  "modelSha256": "3271c898452e3795b982cd6f85b3e9230a45477be7c374be4a1604d1f1ad27df",
+  "datasetSha256": "1565a16fd665ad40e9aee4361abec5ecbc2339ffbc0205d300adcaea5b9a16ea",
   "versions": {
     "sklearn": "1.2.2",
     "shap": "0.42.1",

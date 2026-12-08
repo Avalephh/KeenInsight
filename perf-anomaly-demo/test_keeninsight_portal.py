@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from function_descriptions import _parse_json, describe_if_missing
 from function_locations import build_index, describe_function
-from keeninsight_portal import KeenInsightPortal, hot_functions_from_source
+from keeninsight_portal import KeenInsightPortal, duration_seconds, hot_functions_from_source
 from sysinsight_dream_bridge import StateStore, BridgeHTTPServer, BridgeHTTPHandler
 
 
@@ -41,6 +41,13 @@ class PortalTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_prometheus_duration_parser(self):
+        self.assertEqual(duration_seconds(120), 120)
+        self.assertEqual(duration_seconds("120s"), 120)
+        self.assertEqual(duration_seconds("2m"), 120)
+        self.assertEqual(duration_seconds("1m30s"), 90)
+        self.assertIsNone(duration_seconds("bad"))
 
     def test_host_usage_uses_real_snapshot_and_unknown_is_not_zero(self):
         record = self.portal.hosts()[0]["utilization"]
@@ -179,6 +186,58 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(detail["detailAnalysis"]["runtimeCallChains"][0]["samples"],3)
         self.assertIsNone(detail["detailAnalysis"]["shapAnalysis"])
 
+    def test_code_insight_filter_is_shared_by_profiling_and_shap_panels(self):
+        code_insight = {"parameters": [{"parameter": "p", "phases": [
+            {"phase": "planner", "functions": [{"function": "selected_a"}, {"function": "selected_b"}]},
+        ]}]}
+        profiling = {"key_functions": [
+            {"Function": "selected_a", "Sample Rate": 2, "Diff From Mean": 1},
+            {"Function": "unrelated", "Sample Rate": 9, "Diff From Mean": 8},
+            {"Function": "selected_b", "Sample Rate": 3, "Diff From Mean": 2},
+        ]}
+        shap = {"status": "completed", "features": [{"name": "unrelated", "shapValue": 9}],
+                "allFeatures": [
+                    {"name": "unrelated", "shapValue": 9},
+                    {"name": "selected_a", "shapValue": 0.1},
+                    {"name": "selected_b", "shapValue": 0.2},
+                    {"name": "Other", "shapValue": 1, "isAggregate": True},
+                ]}
+        filtered_profiling = self.portal._filter_profiling_by_code_insight(profiling, code_insight)
+        self.assertEqual([row["Function"] for row in filtered_profiling["key_functions"]],
+                         ["selected_b", "selected_a"])
+        self.assertEqual(filtered_profiling["key_function_count"], 2)
+        self.assertEqual(filtered_profiling["raw_key_function_count"], 3)
+        filtered_shap = self.portal._filter_shap_by_code_insight(shap, code_insight)
+        self.assertEqual([row["name"] for row in filtered_shap["features"]],
+                         ["selected_b", "selected_a"])
+        self.assertEqual(filtered_shap["filteredFeatureCount"], 2)
+        self.assertEqual(filtered_shap["unfilteredFeatureCount"], 4)
+
+    def test_primary_chain_filter_keeps_only_primary_parameter_functions(self):
+        code_insight = {"parameters": [
+            {"parameter": "buffer", "role": "primary", "phases": [
+                {"phase": "planner", "functions": [{"function": "buffer_fn"}]}]},
+            {"parameter": "read_rnd", "role": "supporting", "phases": [
+                {"phase": "planner", "functions": [{"function": "join_fn"}]}]},
+        ]}
+        profiling = {"key_functions": [
+            {"Function": "join_fn", "Sample Rate": 9, "Diff From Mean": 7},
+            {"Function": "buffer_fn", "Sample Rate": 2, "Diff From Mean": 1},
+        ]}
+        shap = {"status": "completed", "allFeatures": [
+            {"name": "join_fn", "shapValue": 9},
+            {"name": "buffer_fn", "shapValue": 1},
+        ]}
+        filtered_profiling = self.portal._filter_profiling_by_code_insight(profiling, code_insight)
+        self.assertEqual([row["Function"] for row in filtered_profiling["key_functions"]], ["buffer_fn"])
+        filtered_shap = self.portal._filter_shap_by_code_insight(shap, code_insight)
+        self.assertEqual([row["name"] for row in filtered_shap["features"]], ["buffer_fn"])
+
+    def test_alert_detail_exposes_the_loaded_rule_duration(self):
+        incident=self.store.start_incident({'labels':{'alertname':'TestAlert'}},Path(self.tmp.name))
+        detail=self.portal.get('alerts/'+incident,{})
+        self.assertEqual(detail['detailAnalysis']['triggeredRule']['durationSeconds'],10)
+
     def test_alert_summary_and_skip_reason_are_visible_without_claiming_recovery(self):
         incident=self.store.start_incident({'state':'firing','labels':{'alertname':'Fixture'}},Path(self.tmp.name))
         self.store.finish_incident(incident,'skipped',{'reason':'no_workload_backend_at_alert','explanation':'No live workload remained'})
@@ -187,6 +246,25 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(record['triggerState'],'firing')
         self.assertIsNone(record['error'])
         self.assertEqual(record['applicationStatus'],None)
+
+    def test_running_lab_run_exposes_live_same_pressure_tps(self):
+        self.store.create_lab_run('live-run','sysinsight','tp_payment_hot','Fixture',
+                                  {'pressure_target_tps':900})
+        self.store.update_lab_run('live-run',status='running',phase='pressure_after')
+        for elapsed in range(20):
+            self.store.add_lab_sample('live-run','pressure_before',elapsed,
+                                      {'business':{'tps_live':100},'pressure':{'tps_live':500}})
+            self.store.add_lab_sample('live-run','pressure_after',elapsed,
+                                      {'business':{'tps_live':125},'pressure':{'tps_live':500}})
+        incident=self.store.start_incident(
+            {'labels':{'alertname':'Fixture','run_id':'live-run'}},Path(self.tmp.name))
+        lab=self.portal.related_lab_run(incident)
+        self.assertEqual(lab['status'],'running')
+        self.assertNotIn('live',lab)
+        self.assertEqual(lab['comparison']['pressure_before_tps'],100)
+        self.assertEqual(lab['comparison']['pressure_after_tps'],125)
+        self.assertEqual(lab['comparison']['tuning_gain_tps'],25)
+        self.assertTrue(lab['comparison']['comparison_valid'])
 
     def test_overview_has_measured_tps_and_truthful_candidate_provenance(self):
         self.store.create_lab_run('tp-run','sysinsight','case','Fixture',{})

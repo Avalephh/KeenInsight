@@ -119,9 +119,10 @@
       </div><p class="ki-sub">This page shows a compact evidence view; large function/stack arrays are truncated for fast loading. <a class="ki-button" href="${esc(data.fullEvidenceUrl||('/api/v1/keeninsight/alerts/'+encodeURIComponent(data.id)+'?full=1'))}" download="${esc(data.id)}-full-evidence.json">Download full evidence JSON</a></p>`;
   }
 
-  function renderTuningRationale(r) {
+  function renderTuningRationale(r,d) {
     if(!r) return '';
-    const root=r.root_cause?`<div class="ki-tuning-root">${esc(r.root_cause)}</div>`:'';
+    const hasCodeChain=Boolean(d?.codeInsight?.parameters?.length);
+    const root=!hasCodeChain&&r.root_cause?`<div class="ki-tuning-root">${esc(r.root_cause)}</div>`:'';
     const validation=r.validation?`<h3>复测结果</h3><div class="ki-tuning-validation">${esc(r.validation)}</div>`:'';
     return `<div class="ki-tuning-rationale">${root}${validation}</div>`;
   }
@@ -131,7 +132,7 @@
     if(!ci||!ci.parameters?.length) return '';
     const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
     const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
-    const effects={read_rnd_buffer_size:'MRR 多范围读取缓冲',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB 页缓存',max_connections:'连接准入控制'};
+    const effects={read_rnd_buffer_size:'MRR 多范围读取缓冲',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB 页缓存',innodb_redo_log_capacity:'redo log 磁盘空间',max_connections:'连接准入控制'};
     const phases=(primary.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>{const nodes=ph.functions.slice(0,9);return `<div style="margin:5px 0"><span class="ki-row-meta" style="font-weight:600">${phaseLabels[ph.phase]||ph.phase}</span><div style="line-height:1.9">${nodes.map(n=>esc(n.function)).join(' → ')}${ph.functions.length>nodes.length?' → …':''}</div></div>`;}).join('');
     const others=ci.parameters.filter(p=>p!==primary).map(p=>p.parameter).join('、');
     return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">代码证据链解释</div><p style="margin:4px 0">主参数 <strong>${esc(primary.parameter)}</strong>（${esc(primary.before??'—')} → ${esc(primary.after??'—')}）的调优依据来自以下源码路径：</p>${phases}<p style="margin:4px 0">参数作用点：<strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'该参数的源码作用路径')}。</p></div>`;
@@ -141,6 +142,14 @@
     const contextLabels={data_flow:'数据流',control_flow:'控制流'};
     const phaseLabels={planner:'源码 / 参数证据',execution:'运行时执行证据'};
     const scopeLabels={global:'全局',session:'会话'};
+    const statusLabels={completed:'已完成',failed:'失败',running:'运行中',queued:'排队中',skipped:'已跳过',cancelled:'已取消'};
+    const historyRows=(pk.tuningHistory||[]).map(h=>{
+      const gain=h.comparisonValid===false?'—':percent(h.gainRatio);
+      const state=tag(statusLabels[h.status]||h.status||'—');
+      const action=!h.isCurrent&&h.incidentId?`<a class="ki-button" href="alert-detail.html?id=${encodeURIComponent(h.incidentId)}">查看</a>`:'—';
+      return [date(h.time),(h.parameters||[]).filter(Boolean).join('、')||'未保留',(h.abnormalFunctions||[]).filter(Boolean).join('、')||'未保留',number(h.beforeTps),number(h.afterTps),gain,state,action];
+    });
+    const historyHtml=historyRows.length?`<h3>相近调优历史</h3><p style="margin:0 0 8px;line-height:1.8;color:#4e5969">按参数重合度排序，最多显示 5 条。</p>${table(['时间','调优参数','异常函数','压力前 TPS','压力后 TPS','提升','状态','操作'],historyRows)}`:'';
     const cards=(pk.parameters||[]).map(p=>{
       const manual=p.manual||{};
       const source=(p.sourceEvidence||[]).map(r=>[
@@ -165,7 +174,7 @@
       ].filter(Boolean).join('；');
       return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>语意假设（离线）：</strong>${esc(p.semanticHypothesis||'暂无离线语意假设')}</p>${offline.length?`<div style="margin-top:6px"><strong>离线数据流 / 控制流依据：</strong>${table(['函数','关联类型','源码位置'],offline)}</div>`:''}<p style="margin:8px 0 0;line-height:1.8"><strong>本次调优解释（在线）：</strong>${esc(p.reason||'暂无')}</p><p style="margin:6px 0;line-height:1.8"><strong>在线差分证据：</strong>${observed||'暂无高信号差分函数'}${pathText?`；${pathText}`:''}</p><p style="margin:6px 0;line-height:1.8"><strong>复测与实验验证：</strong>${validation||'暂无'}</p><p style="margin:6px 0;line-height:1.8"><strong>参数知识：</strong>类型 ${esc(manual.type||'—')}；默认值 ${esc(manual.default??'—')}；范围 ${esc(manual.min??'—')} – ${esc(manual.max??'—')}；上下文 ${esc(manual.context==='MySQL global or session variable'?'MySQL 全局/会话变量':manual.context||'—')}。</p><div style="margin-top:8px"><strong>在线源码关联：</strong>${source.length?table(['函数','关联类型','源码位置','源码片段'],source):'暂无直接源码证据'}</div>${chainHtml}</section>`;
     }).join('');
-    return `<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数；语意假设来自离线数据流/控制流知识，在线差分、源码关联与复测结果单独列出。</p>${cards}`;
+    return `${historyHtml}<p style="margin:0 0 14px;line-height:1.8">下面只显示本次实际调优的参数；语意假设来自离线数据流/控制流知识，在线差分、源码关联与复测结果单独列出。</p>${cards}`;
   }
 
   function renderKnowledgeBase(d){
@@ -218,13 +227,12 @@
       return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${phases}${evidence}</div>`;
     };
     const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
-    const supporting=ci.parameters.filter(p=>p!==primary);
     const labels={parentFrames:'父帧 / 入口包装',systemFrames:'系统 / 运行时 / 线程帧',rollbackNoise:'回滚 / undo 噪声',noParameterLink:'未关联到已改参数的源码函数'};
     const excluded=Object.entries(ci.excluded||{}).filter(([,v])=>v&&v.count).map(([key,v])=>{
       const names=(v.items||[]).slice(0,4).map(x=>x.function).join('、');
       return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>：${v.count} 个${names?'（如 '+esc(names)+'）':''}</div>`;
     }).join('');
-    return `${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>其他支撑参数（${supporting.length}）</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
+    return `${chain(primary)}${excluded?`<details class="ki-system-frames"><summary>已排除 / 未纳入因果链的函数</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){
@@ -234,12 +242,15 @@
       const metric=rl.metric==='target_business_tps'?'目标业务 TPS':(rl.metric||'—');
       const actual=Number(rule.actual);
       const drop=rl.drop_percent;
+      const isMySQL=rl.source==='sysinsight-mysql-demo'||/mysql/i.test(rule.name||'')||/mysql/i.test(rule.description||'');
+      const configuredSeconds=Number(rule.durationSeconds);
+      const conditionSeconds=rule.durationSeconds!=null&&Number.isFinite(configuredSeconds)?configuredSeconds:(isMySQL?'120':'30');
       const phaseLabels={pressure_before:'压力调优前',pressure:'压力调优中',pressure_after:'压力调优后',baseline:'无压基线'};
-      const friendly=rl.metric==='target_business_tps'?'MySQL 目标业务 TPS 下降':(rule.name||'—');
+      const friendly=rl.metric==='target_business_tps'?(isMySQL?'MySQL 目标业务 TPS 下降':'目标业务 TPS 下降'):(rule.name||'—');
       const items=[
         ['触发指标',metric],
         ['触发值',Number.isFinite(actual)?number(actual,2)+' TPS':shown(rule.actual)],
-        ['触发条件',drop?`下降 ${drop}% / 30 秒`:(rule.description||'—')],
+        ['触发条件',drop?`下降 ${drop}% / ${conditionSeconds} 秒`:(rule.description||'—')],
         ['触发阶段',phaseLabels[rl.phase]||rl.phase||'—']
       ];
       return `<div style="background:#f7f8fa;padding:12px;border-radius:6px"><div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px"><div><div style="font-size:12px;color:#86909c;margin-bottom:4px">触发告警</div><div style="font-size:15px;font-weight:600;color:#282f38" title="${esc(rule.name||'')}">${friendly}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${tag(rule.state||'not_retained')} ${tag(data.severity||'unknown')} ${tag(data.rawStatus||'unknown')}</div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px">${items.map(([k,v])=>`<div><div style="font-size:10px;color:#86909c;margin-bottom:1px">${k}</div><div style="font-size:13px;font-weight:600;color:#282f38;line-height:1.25;overflow-wrap:anywhere">${v}</div></div>`).join('')}</div></div>`;
@@ -283,11 +294,12 @@
     const settingValue=v=>v&&typeof v==='object'?v.setting:v;
     const settingUnit=v=>v&&typeof v==='object'?(v.unit||''):'';
     const rationaleByParam=new Map(((d.tuningRationale||{}).actions||[]).map(a=>[String(a.parameter),a]));
+    const primaryKnob=String(d.codeInsight?.parameters?.find(p=>p.role==='primary')?.parameter||'');
     const knobEntries=Object.entries(app.requested_configuration||d.knobs?.selected_candidate?.configuration||{}).filter(([name,value])=>{
       if(app.skipped_configuration?.[name])return false;
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
-    });
+    }).sort(([a],[b])=>a===primaryKnob?-1:b===primaryKnob?1:0);
     const knobs=knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reason=rationale?.reason?`<div class="knob-reason"><span class="knob-reason-label">调优原因</span>${esc(rationale.reason)}</div>`:'';
@@ -297,28 +309,30 @@
     const s=d.shapAnalysis;
     let shap=empty('暂无 SHAP 证据');
     if(s?.status==='completed'&&s.features?.length){
-      const max=Math.max(...s.features.map(f=>Math.abs(f.shapValue)),1e-12);
+      const shapFeatures=s.features;
+      const max=Math.max(...shapFeatures.map(f=>Math.abs(f.shapValue)),1e-12);
       const lowConfidence=s.reliability?.status==='low_confidence'?'':'';
       const shapHeader='<div class="shap-feature shap-header"><div>函数名称</div><div>特征值</div><div>SHAP 贡献</div><div>影响 (pp)</div></div>';
-      shap=shapHeader+s.features.map(f=>{
+      shap=shapHeader+shapFeatures.map(f=>{
         const positive=f.shapValue>=0,width=Math.abs(f.shapValue)/max*50;
         return `<div class="shap-feature"><div class="shap-name" title="${esc((f.parameters||[]).join(', '))}">${esc(f.name)}</div><div class="shap-value">${f.isAggregate?'aggregate':number(f.value)}</div><div class="shap-bar ki-shap-diverging"><div class="shap-bar-fill ${positive?'low':'high'}" style="position:absolute;left:${positive?50:50-width}%;width:${width}%"></div></div><div class="shap-impact" style="color:${positive?'#008943':'#c62c20'}">${positive?'+':''}${number(f.shapValue*100,3)} pp</div></div>`;
       }).join('');
     }
     const notMeasured=interrupted?'未完成（工作流中断）':'Not measured';
     const noValidation=interrupted?'调优未执行':'No validation';
-    const rationaleHtml=renderTuningRationale(d.tuningRationale);
+    const rationaleHtml=renderTuningRationale(d.tuningRationale,d);
     const lab=d.relatedLabRun||{},lc=lab.comparison||{};
     const hasLabTps=lc.pressure_before_tps!=null&&lc.pressure_after_tps!=null;
+    const labPending=!!lab.run_id&&!hasLabTps;
     const tps=value=>value==null?'—':Number(value).toFixed(2)+' TPS';
     const tpsSummary='';
     const replayNote='';
-    const tuningLabels=hasLabTps?{
+    const tuningLabels=(hasLabTps||labPending)?{
       beforeTuning_label1:'压力调优前 TPS',beforeTuning_label2:'基线 TPS',beforeTuning_label3:'实验状态',
-      afterTuning_label1:'压力调优后 TPS',afterTuning_label2:'调优提升',afterTuning_label3:'调优后/基线'
+      afterTuning_label1:'压力调优后 TPS',afterTuning_label2:'调优提升',afterTuning_label3:lc.baseline_tps==null?'同压实验状态':'调优后/基线'
     }:{};
     const chainExplanation=renderEvidenceExplanation(d);
-    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:chainExplanation+(rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.')),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms'),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms'),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms'),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):esc(c.metric||noValidation),afterTuning_state:hasLabTps?percent(lc.recovery_ratio):tag(app.status||'not_applied')})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
+    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:chainExplanation+(rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.')),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(labPending?'同压 TPS 计算中':(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms')),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(labPending?'同压 TPS 计算中':(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms')),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(labPending?'—':(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms')),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):(labPending?tag(lab.phase||lab.status||'running'):esc(c.metric||noValidation)),afterTuning_state:hasLabTps?(lc.recovery_ratio==null?tag(lab.status||'completed'):percent(lc.recovery_ratio)):(labPending?tag(lab.phase||lab.status||'running'):tag(app.status||'not_applied'))})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
   }
 
   async function showRunDetail(runId, incidentParam) {

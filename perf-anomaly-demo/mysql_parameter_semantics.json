@@ -77,6 +77,10 @@
     "max_connections": {
       "mechanism": "控制连接准入上限。控制流经过 Per_thread_connection_handler 的连接处理路径；降低会收紧线程和会话资源竞争，但不直接改变单条查询的执行计划。",
       "mechanismEn": "Controls the connection-admission limit. The control path runs through Per_thread_connection_handler; lowering it constrains thread and session resource competition but does not directly change a query plan."
+    },
+    "innodb_redo_log_capacity": {
+      "mechanism": "控制 InnoDB redo log 文件的总磁盘容量。写入产生的 redo 先进入 log buffer，再写入 redo 文件；容量不足会让 checkpoint 追不上，触发 page cleaner 提前刷脏页以推进 LSN，增加磁盘 I/O 和提交等待。",
+      "mechanismEn": "Controls the total on-disk capacity of the InnoDB redo log. Redo records are staged in the log buffer and written to redo files; insufficient capacity prevents checkpoint advancement, forcing the page cleaner to flush dirty pages earlier and increasing disk I/O and commit waits."
     }
   }
 }

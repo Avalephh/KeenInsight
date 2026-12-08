@@ -74,6 +74,9 @@
     "Instruction:",
     "Item_func_group_concat::setup",
     "Item_sum::ram_limitation",
+    "JOIN::estimate_rowcount",
+    "JOIN::make_join_plan",
+    "JOIN::optimize",
     "LogEvent::",
     "LogEvent::LogEvent",
     "LogEvent::errcode",
@@ -1059,6 +1062,9 @@
         0.0,
         0.0,
         0.0,
+        0.87,
+        1.42,
+        1.65,
         0.0,
         0.0,
         0.0,
@@ -1950,7 +1956,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": -0.0022387382866669026,
-      "heldOutPrediction": 0.16997326876976093
+      "heldOutPrediction": 0.17390449273279723
     },
     {
       "group": "tp_order_status_hot",
@@ -2039,6 +2045,9 @@
         0.0,
         0.0,
         0.0,
+        6.9,
+        9.3,
+        13.55,
         0.0,
         0.0,
         0.0,
@@ -2930,7 +2939,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.0827669319832895,
-      "heldOutPrediction": 0.4744655845410944
+      "heldOutPrediction": 0.47341777530305246
     },
     {
       "group": "tp_payment_hot",
@@ -3019,6 +3028,9 @@
         0.0,
         0.0,
         0.0,
+        0.24,
+        0.36,
+        0.88,
         0.0,
         0.0,
         0.0,
@@ -3910,7 +3922,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": -0.025926270058919565,
-      "heldOutPrediction": 0.5733853380975356
+      "heldOutPrediction": 0.5782228814999638
     },
     {
       "group": "tp_stock_level_burst",
@@ -3999,6 +4011,9 @@
         0.0,
         0.0,
         0.0,
+        3.55,
+        5.39,
+        8.48,
         0.0,
         0.0,
         0.0,
@@ -4890,7 +4905,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": -0.09663615144506821,
-      "heldOutPrediction": 0.6540616282782225
+      "heldOutPrediction": 0.6555180614642607
     },
     {
       "group": "tp_stock_level_hot",
@@ -4979,6 +4994,9 @@
         0.0,
         0.0,
         0.0,
+        4.13,
+        5.86,
+        8.39,
         0.0,
         0.0,
         0.0,
@@ -5870,7 +5888,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": -0.05152290090836231,
-      "heldOutPrediction": 0.6429150768842087
+      "heldOutPrediction": 0.6400387919848797
     },
     {
       "group": "tp_wal_checkpoint",
@@ -5959,6 +5977,9 @@
         0.0,
         0.0,
         0.0,
+        0.97,
+        1.58,
+        1.9,
         0.0,
         0.0,
         0.0,
@@ -6850,7 +6871,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": -0.017321578409337166,
-      "heldOutPrediction": 0.15127516564049492
+      "heldOutPrediction": 0.15091270706446222
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -6939,6 +6960,9 @@
         0.0,
         0.0,
         0.0,
+        0.85,
+        1.32,
+        1.67,
         0.0,
         0.0,
         0.0,
@@ -7830,7 +7854,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": -0.014777626370231972,
-      "heldOutPrediction": 0.18443706930358517
+      "heldOutPrediction": 0.18541322677422623
     },
     {
       "group": "tp_order_status_hot",
@@ -7919,6 +7943,9 @@
         0.0,
         0.0,
         0.0,
+        6.09,
+        7.91,
+        11.24,
         0.0,
         0.0,
         0.0,
@@ -8810,7 +8837,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.01191704568293317,
-      "heldOutPrediction": 0.48751703099486704
+      "heldOutPrediction": 0.48455808343048634
     },
     {
       "group": "tp_payment_hot",
@@ -8899,6 +8926,9 @@
         0.0,
         0.0,
         0.0,
+        0.35,
+        0.88,
+        1.11,
         0.0,
         0.0,
         0.0,
@@ -9790,7 +9820,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": 0.021985669483602477,
-      "heldOutPrediction": 0.6017307007010679
+      "heldOutPrediction": 0.6013316560268771
     },
     {
       "group": "tp_stock_level_burst",
@@ -9879,6 +9909,9 @@
         0.0,
         0.0,
         0.0,
+        3.92,
+        5.75,
+        8.48,
         0.0,
         0.0,
         0.0,
@@ -10770,7 +10803,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": -0.0315897351658444,
-      "heldOutPrediction": 0.6587222915836509
+      "heldOutPrediction": 0.6595015078232189
     },
     {
       "group": "tp_stock_level_hot",
@@ -10859,6 +10892,9 @@
         0.0,
         0.0,
         0.0,
+        3.93,
+        5.37,
+        8.33,
         0.0,
         0.0,
         0.0,
@@ -11750,7 +11786,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": 0.010528117077189036,
-      "heldOutPrediction": 0.6245809282058216
+      "heldOutPrediction": 0.6232118979692727
     },
     {
       "group": "tp_wal_checkpoint",
@@ -11839,6 +11875,9 @@
         0.0,
         0.0,
         0.0,
+        1.05,
+        1.82,
+        2.21,
         0.0,
         0.0,
         0.0,
@@ -12730,7 +12769,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": 0.006395602213918022,
-      "heldOutPrediction": 0.13949527224700436
+      "heldOutPrediction": 0.14042225989344564
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -12819,6 +12858,9 @@
         0.0,
         0.0,
         0.0,
+        0.95,
+        1.55,
+        1.83,
         0.0,
         0.0,
         0.0,
@@ -13710,7 +13752,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": -0.008060647079536964,
-      "heldOutPrediction": 0.16537518124758785
+      "heldOutPrediction": 0.1636279877247276
     },
     {
       "group": "tp_order_status_hot",
@@ -13799,6 +13841,9 @@
         0.0,
         0.0,
         0.0,
+        6.64,
+        8.64,
+        12.43,
         0.0,
         0.0,
         0.0,
@@ -14690,7 +14735,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": -0.04890558267882372,
-      "heldOutPrediction": 0.4773240731341335
+      "heldOutPrediction": 0.48012246674944364
     },
     {
       "group": "tp_payment_hot",
@@ -14779,6 +14824,9 @@
         0.0,
         0.0,
         0.0,
+        0.34,
+        0.53,
+        0.7,
         0.0,
         0.0,
         0.0,
@@ -15670,7 +15718,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": 0.05154690609890378,
-      "heldOutPrediction": 0.5858784499819909
+      "heldOutPrediction": 0.5839304951713425
     },
     {
       "group": "tp_stock_level_burst",
@@ -15759,6 +15807,9 @@
         0.0,
         0.0,
         0.0,
+        3.35,
+        4.72,
+        7.97,
         0.0,
         0.0,
         0.0,
@@ -16650,7 +16701,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": 0.03207595927103524,
-      "heldOutPrediction": 0.6241439548039086
+      "heldOutPrediction": 0.622456261945919
     },
     {
       "group": "tp_stock_level_hot",
@@ -16739,6 +16790,9 @@
         0.0,
         0.0,
         0.0,
+        3.5,
+        5.39,
+        8.83,
         0.0,
         0.0,
         0.0,
@@ -17630,7 +17684,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": -0.005846298361000257,
-      "heldOutPrediction": 0.6410342894628092
+      "heldOutPrediction": 0.638833159371555
     },
     {
       "group": "tp_wal_checkpoint",
@@ -17719,6 +17773,9 @@
         0.0,
         0.0,
         0.0,
+        1.05,
+        1.52,
+        2.05,
         0.0,
         0.0,
         0.0,
@@ -18610,7 +18667,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": 8.672977911236557e-05,
-      "heldOutPrediction": 0.13629973561548536
+      "heldOutPrediction": 0.1366004290693282
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -18699,6 +18756,9 @@
         0.0,
         0.0,
         0.0,
+        0.66,
+        1.06,
+        1.76,
         0.0,
         0.0,
         0.0,
@@ -19590,7 +19650,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": 0.010561168758311479,
-      "heldOutPrediction": 0.17634522069178374
+      "heldOutPrediction": 0.17426849353916987
     },
     {
       "group": "tp_order_status_hot",
@@ -19679,6 +19739,9 @@
         0.0,
         0.0,
         0.0,
+        7.46,
+        9.59,
+        13.96,
         0.0,
         0.0,
         0.0,
@@ -20570,7 +20633,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": -0.0902731211021629,
-      "heldOutPrediction": 0.5078750348312274
+      "heldOutPrediction": 0.5139798141343728
     },
     {
       "group": "tp_payment_hot",
@@ -20659,6 +20722,9 @@
         0.0,
         0.0,
         0.0,
+        0.25,
+        0.46,
+        0.71,
         0.0,
         0.0,
         0.0,
@@ -21550,7 +21616,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": 0.01704001753287232,
-      "heldOutPrediction": 0.5761480261622264
+      "heldOutPrediction": 0.5786604390408074
     },
     {
       "group": "tp_stock_level_burst",
@@ -21639,6 +21705,9 @@
         0.0,
         0.0,
         0.0,
+        3.32,
+        4.72,
+        7.58,
         0.0,
         0.0,
         0.0,
@@ -22530,7 +22599,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": 0.12681866993294977,
-      "heldOutPrediction": 0.6319597405570478
+      "heldOutPrediction": 0.6314222997357216
     },
     {
       "group": "tp_stock_level_hot",
@@ -22619,6 +22688,9 @@
         0.0,
         0.0,
         0.0,
+        3.47,
+        5.29,
+        8.0,
         0.0,
         0.0,
         0.0,
@@ -23510,7 +23582,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": 0.01078899618782958,
-      "heldOutPrediction": 0.6556872527918799
+      "heldOutPrediction": 0.6585322034265582
     },
     {
       "group": "tp_wal_checkpoint",
@@ -23599,6 +23671,9 @@
         0.0,
         0.0,
         0.0,
+        1.1,
+        1.55,
+        1.79,
         0.0,
         0.0,
         0.0,
@@ -24490,7 +24565,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": -0.0012183589156248287,
-      "heldOutPrediction": 0.14160556852596926
+      "heldOutPrediction": 0.14209419812676266
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -24579,6 +24654,9 @@
         0.0,
         0.0,
         0.0,
+        1.04,
+        1.62,
+        2.01,
         0.0,
         0.0,
         0.0,
@@ -25470,7 +25548,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": 0.006767358380591809,
-      "heldOutPrediction": 0.1705123574471976
+      "heldOutPrediction": 0.1661319906686187
     },
     {
       "group": "tp_order_status_hot",
@@ -25559,6 +25637,9 @@
         0.0,
         0.0,
         0.0,
+        6.72,
+        8.82,
+        12.99,
         0.0,
         0.0,
         0.0,
@@ -26450,7 +26531,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.01332586945185893,
-      "heldOutPrediction": 0.5012216873452223
+      "heldOutPrediction": 0.5036897665334059
     },
     {
       "group": "tp_payment_hot",
@@ -26539,6 +26620,9 @@
         0.0,
         0.0,
         0.0,
+        0.2,
+        0.39,
+        0.63,
         0.0,
         0.0,
         0.0,
@@ -27430,7 +27514,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": -0.005538147073641642,
-      "heldOutPrediction": 0.5963824549822676
+      "heldOutPrediction": 0.5992525907050364
     },
     {
       "group": "tp_stock_level_burst",
@@ -27519,6 +27603,9 @@
         0.0,
         0.0,
         0.0,
+        3.64,
+        5.22,
+        8.11,
         0.0,
         0.0,
         0.0,
@@ -28410,7 +28497,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": 0.05265407042114867,
-      "heldOutPrediction": 0.6312145575378224
+      "heldOutPrediction": 0.6301974506886933
     },
     {
       "group": "tp_stock_level_hot",
@@ -28499,6 +28586,9 @@
         0.0,
         0.0,
         0.0,
+        3.32,
+        5.07,
+        8.0,
         0.0,
         0.0,
         0.0,
@@ -29390,7 +29480,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": 0.019688496545437806,
-      "heldOutPrediction": 0.625220931909856
+      "heldOutPrediction": 0.6241981193635657
     },
     {
       "group": "tp_wal_checkpoint",
@@ -29479,6 +29569,9 @@
         0.0,
         0.0,
         0.0,
+        0.59,
+        1.01,
+        1.41,
         0.0,
         0.0,
         0.0,
@@ -30370,7 +30463,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": -0.010687077609896456,
-      "heldOutPrediction": 0.14016272855898787
+      "heldOutPrediction": 0.13991706113381489
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -30459,6 +30552,9 @@
         0.0,
         0.0,
         0.0,
+        0.74,
+        1.4,
+        1.88,
         0.0,
         0.0,
         0.0,
@@ -31350,7 +31446,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": -0.015130389718498366,
-      "heldOutPrediction": 0.1782062647404866
+      "heldOutPrediction": 0.17724979883874295
     },
     {
       "group": "tp_order_status_hot",
@@ -31439,6 +31535,9 @@
         0.0,
         0.0,
         0.0,
+        6.05,
+        8.22,
+        11.82,
         0.0,
         0.0,
         0.0,
@@ -32330,7 +32429,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.03581520954891032,
-      "heldOutPrediction": 0.4739582735036459
+      "heldOutPrediction": 0.47573227830487697
     },
     {
       "group": "tp_payment_hot",
@@ -32419,6 +32518,9 @@
         0.0,
         0.0,
         0.0,
+        0.37,
+        0.76,
+        0.97,
         0.0,
         0.0,
         0.0,
@@ -33310,7 +33412,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": -0.01994310700670121,
-      "heldOutPrediction": 0.5880643199397952
+      "heldOutPrediction": 0.5852466393570909
     },
     {
       "group": "tp_stock_level_burst",
@@ -33399,6 +33501,9 @@
         0.0,
         0.0,
         0.0,
+        3.42,
+        5.1,
+        8.3,
         0.0,
         0.0,
         0.0,
@@ -34290,7 +34395,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": -0.034819538376434034,
-      "heldOutPrediction": 0.6472542341003
+      "heldOutPrediction": 0.6440016310812299
     },
     {
       "group": "tp_stock_level_hot",
@@ -34379,6 +34484,9 @@
         0.0,
         0.0,
         0.0,
+        3.31,
+        5.06,
+        7.54,
         0.0,
         0.0,
         0.0,
@@ -35270,7 +35378,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": 0.017150948334889504,
-      "heldOutPrediction": 0.6265977653726036
+      "heldOutPrediction": 0.6297189220814202
     },
     {
       "group": "tp_wal_checkpoint",
@@ -35359,6 +35467,9 @@
         0.0,
         0.0,
         0.0,
+        0.7,
+        1.51,
+        2.0,
         0.0,
         0.0,
         0.0,
@@ -36250,7 +36361,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": 0.002622230581419638,
-      "heldOutPrediction": 0.1459028677161153
+      "heldOutPrediction": 0.14308515133731556
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -36339,6 +36450,9 @@
         0.0,
         0.0,
         0.0,
+        0.5,
+        1.14,
+        1.66,
         0.0,
         0.0,
         0.0,
@@ -37230,7 +37344,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": -0.003962248235797605,
-      "heldOutPrediction": 0.18308694008861542
+      "heldOutPrediction": 0.18195981394114702
     },
     {
       "group": "tp_order_status_hot",
@@ -37319,6 +37433,9 @@
         0.0,
         0.0,
         0.0,
+        5.56,
+        7.75,
+        11.53,
         0.0,
         0.0,
         0.0,
@@ -38210,7 +38327,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.041374852653970506,
-      "heldOutPrediction": 0.45789535960202593
+      "heldOutPrediction": 0.4596601011864919
     },
     {
       "group": "tp_payment_hot",
@@ -38299,6 +38416,9 @@
         0.0,
         0.0,
         0.0,
+        0.36,
+        0.76,
+        0.86,
         0.0,
         0.0,
         0.0,
@@ -39190,7 +39310,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": -0.022264981648552395,
-      "heldOutPrediction": 0.5797627668489346
+      "heldOutPrediction": 0.5791057499121427
     },
     {
       "group": "tp_stock_level_burst",
@@ -39279,6 +39399,9 @@
         0.0,
         0.0,
         0.0,
+        4.12,
+        6.21,
+        9.53,
         0.0,
         0.0,
         0.0,
@@ -40170,7 +40293,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": -0.055564760853653694,
-      "heldOutPrediction": 0.6513558304742398
+      "heldOutPrediction": 0.6493316316741106
     },
     {
       "group": "tp_stock_level_hot",
@@ -40259,6 +40382,9 @@
         0.0,
         0.0,
         0.0,
+        3.63,
+        5.75,
+        8.61,
         0.0,
         0.0,
         0.0,
@@ -41150,7 +41276,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": 0.04159847514977111,
-      "heldOutPrediction": 0.6385303180463858
+      "heldOutPrediction": 0.6416600398849882
     },
     {
       "group": "tp_wal_checkpoint",
@@ -41239,6 +41365,9 @@
         0.0,
         0.0,
         0.0,
+        0.96,
+        1.66,
+        2.27,
         0.0,
         0.0,
         0.0,
@@ -42130,7 +42259,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": -0.0066307317800866905,
-      "heldOutPrediction": 0.15134830797450857
+      "heldOutPrediction": 0.14776962346174446
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -42219,6 +42348,9 @@
         0.0,
         0.0,
         0.0,
+        0.65,
+        1.48,
+        2.07,
         0.0,
         0.0,
         0.0,
@@ -43110,7 +43242,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": 0.0021038405331285648,
-      "heldOutPrediction": 0.171445870163039
+      "heldOutPrediction": 0.1723681243808053
     },
     {
       "group": "tp_order_status_hot",
@@ -43199,6 +43331,9 @@
         0.0,
         0.0,
         0.0,
+        6.06,
+        8.22,
+        11.57,
         0.0,
         0.0,
         0.0,
@@ -44090,7 +44225,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": 0.03210494052063645,
-      "heldOutPrediction": 0.4739654932171883
+      "heldOutPrediction": 0.483606420892364
     },
     {
       "group": "tp_payment_hot",
@@ -44179,6 +44314,9 @@
         0.0,
         0.0,
         0.0,
+        0.35,
+        0.51,
+        0.7,
         0.0,
         0.0,
         0.0,
@@ -45070,7 +45208,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": -0.03505312051752285,
-      "heldOutPrediction": 0.5809978568196089
+      "heldOutPrediction": 0.5811018501805782
     },
     {
       "group": "tp_stock_level_burst",
@@ -45159,6 +45297,9 @@
         0.0,
         0.0,
         0.0,
+        3.62,
+        4.92,
+        7.83,
         0.0,
         0.0,
         0.0,
@@ -46050,7 +46191,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": 0.0030077257190002094,
-      "heldOutPrediction": 0.6533697813498854
+      "heldOutPrediction": 0.6515999562628707
     },
     {
       "group": "tp_stock_level_hot",
@@ -46139,6 +46280,9 @@
         0.0,
         0.0,
         0.0,
+        3.38,
+        5.11,
+        8.2,
         0.0,
         0.0,
         0.0,
@@ -47030,7 +47174,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": -0.019192195580445714,
-      "heldOutPrediction": 0.6415980672898274
+      "heldOutPrediction": 0.639449561491832
     },
     {
       "group": "tp_wal_checkpoint",
@@ -47119,6 +47263,9 @@
         0.0,
         0.0,
         0.0,
+        0.47,
+        1.26,
+        1.61,
         0.0,
         0.0,
         0.0,
@@ -48010,7 +48157,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": 0.00522357919119526,
-      "heldOutPrediction": 0.1366270923321723
+      "heldOutPrediction": 0.13795073352464482
     },
     {
       "group": "tp_full_mix_surge_high",
@@ -48099,6 +48246,9 @@
         0.0,
         0.0,
         0.0,
+        0.61,
+        1.22,
+        1.63,
         0.0,
         0.0,
         0.0,
@@ -48990,7 +49140,7 @@
       ],
       "scenarioBaseline": 0.17354747758579858,
       "residualTarget": 0.02473728201870004,
-      "heldOutPrediction": 0.16846726704283904
+      "heldOutPrediction": 0.16759562389986143
     },
     {
       "group": "tp_order_status_hot",
@@ -49079,6 +49229,9 @@
         0.0,
         0.0,
         0.0,
+        7.27,
+        9.54,
+        13.68,
         0.0,
         0.0,
         0.0,
@@ -49970,7 +50123,7 @@
       ],
       "scenarioBaseline": 0.4843025262309754,
       "residualTarget": -0.07812614606061263,
-      "heldOutPrediction": 0.5108944647622091
+      "heldOutPrediction": 0.5054378305895965
     },
     {
       "group": "tp_payment_hot",
@@ -50059,6 +50212,9 @@
         0.0,
         0.0,
         0.0,
+        0.23,
+        0.81,
+        1.1,
         0.0,
         0.0,
         0.0,
@@ -50950,7 +51106,7 @@
       ],
       "scenarioBaseline": 0.5830686953518697,
       "residualTarget": 0.018153033189958756,
-      "heldOutPrediction": 0.5842012940134923
+      "heldOutPrediction": 0.5819518300863299
     },
     {
       "group": "tp_stock_level_burst",
@@ -51039,6 +51195,9 @@
         0.0,
         0.0,
         0.0,
+        4.08,
+        5.83,
+        9.14,
         0.0,
         0.0,
         0.0,
@@ -51930,7 +52089,7 @@
       ],
       "scenarioBaseline": 0.6379173297290259,
       "residualTarget": 0.004053760496866565,
-      "heldOutPrediction": 0.6150006825188186
+      "heldOutPrediction": 0.6181256711444444
     },
     {
       "group": "tp_stock_level_hot",
@@ -52019,6 +52178,9 @@
         0.0,
         0.0,
         0.0,
+        3.12,
+        4.7,
+        7.99,
         0.0,
         0.0,
         0.0,
@@ -52910,7 +53072,7 @@
       ],
       "scenarioBaseline": 0.6400692287639536,
       "residualTarget": -0.023193638445308862,
-      "heldOutPrediction": 0.6410545253983998
+      "heldOutPrediction": 0.6415710022397847
     },
     {
       "group": "tp_wal_checkpoint",
@@ -52999,6 +53161,9 @@
         0.0,
         0.0,
         0.0,
+        1.14,
+        1.62,
+        2.13,
         0.0,
         0.0,
         0.0,
@@ -53890,7 +54055,7 @@
       ],
       "scenarioBaseline": 0.14070212128328324,
       "residualTarget": 0.021529604949299702,
-      "heldOutPrediction": 0.14315107771626445
+      "heldOutPrediction": 0.14679810030085808
     }
   ],
   "excluded": []

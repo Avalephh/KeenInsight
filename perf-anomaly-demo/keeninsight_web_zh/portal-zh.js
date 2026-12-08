@@ -585,8 +585,8 @@
         "Original MySQL parameter/function association with the matched MySQL 8.0 source definition.": "原始 MySQL 参数/函数关联，以及匹配到的 MySQL 8.0 源码定义。",
         "Original MySQL control/data flow function list; not a runtime trace.": "原始 MySQL 控制流/数据流函数列表；不是运行时调用链。",
         "Source location is available when the function definition was indexed.": "函数定义已建索引时显示源码位置。",
-        "MySQL target business TPS: 10% drop for 30s": "MySQL 目标业务 TPS：30 秒下降 10%",
-        "MySQL target business TPS is below 90% of the baseline maximum for 30 seconds.": "MySQL 压力阶段的目标业务 TPS 低于基线最大值的 90%，并持续 30 秒。",
+        "MySQL target business TPS: sustained 10% drop": "MySQL 目标业务 TPS：持续下降 10%",
+        "MySQL target business TPS is below 90% of the baseline maximum for the alert rule's configured hold duration.": "MySQL 压力阶段的目标业务 TPS 低于基线最大值的 90%，并持续达到告警规则配置的时长。",
   };
   const entries = Object.entries(map).sort((a,b)=>b[0].length-a[0].length);
   const patterns = [

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from function_locations import (canonical_symbol, describe_function, load_index,
                                 missing_symbol_scope, source_root)
 from keeninsight_portal import KeenInsightPortal
-from mysql_lab_controller import MySQLLabController
+from mysql_lab_controller import MySQLLabController, _duration_seconds
 from mysql_temporary_config import live_whitelist
 from sysinsight_original_llm import restrict_promptlib_to_knobs
 from sysinsight_shap import MYSQL_MODEL, explain, read_rates
@@ -26,13 +26,40 @@ class MySQLLabConfigTests(unittest.TestCase):
         self.case = {"scenario_id": "tp_payment_hot", "title": "Payment hot", "clients": 3,
                      "pressure_target_tps": 900}
 
-    def test_default_windows_match_the_pg_demo_shape(self):
+    def test_default_windows_cover_the_alert_hold(self):
         config = self.controller._config(self.case, {})
         self.assertEqual(config["baseline_seconds"], 60)
-        self.assertEqual(config["pressure_seconds"], 180)
-        self.assertEqual(config["pressure_before_seconds"], 90)
+        self.assertEqual(config["pressure_seconds"], 240)
+        self.assertEqual(config["pressure_before_seconds"], 150)
         self.assertEqual(config["pressure_after_seconds"], 90)
         self.assertEqual(config["dbms"], "mysql")
+
+    def test_alert_rule_duration_drives_the_pressure_window(self):
+        class Prometheus:
+            def _get(self, path, params):
+                return {"data": {"groups": [{"rules": [
+                    {"name": "SysInsightMySQLDemoAnomaly", "duration": 60},
+                ]}]}}
+        self.controller.bridge = SimpleNamespace(
+            prometheus=Prometheus(),
+            args=SimpleNamespace(alert_name="SysInsightMySQLDemoAnomaly"),
+        )
+        config = self.controller._config(self.case, {})
+        self.assertEqual(config["alert_rule_hold_seconds"], 60)
+        self.assertEqual(config["alert_rule_tuning_window_seconds"], 90)
+        self.assertEqual(config["pressure_before_seconds"], 90)
+        self.assertEqual(config["pressure_after_seconds"], 90)
+        continuous = self.controller._config(
+            self.case, {"continuous_seconds": 120}, continuous_mode="pressure")
+        self.assertEqual(continuous["auto_tune_seconds"], 90)
+        self.assertEqual(continuous["pressure_before_seconds"], 90)
+
+    def test_duration_parser_accepts_prometheus_values(self):
+        self.assertEqual(_duration_seconds(120), 120)
+        self.assertEqual(_duration_seconds("120s"), 120)
+        self.assertEqual(_duration_seconds("2m"), 120)
+        self.assertEqual(_duration_seconds("1m30s"), 90)
+        self.assertIsNone(_duration_seconds("bad"))
 
     def test_pressure_continuous_mode_skips_baseline_and_auto_tunes(self):
         config = self.controller._config(
@@ -41,7 +68,8 @@ class MySQLLabConfigTests(unittest.TestCase):
         )
         self.assertTrue(config["continuous"])
         self.assertTrue(config["skip_baseline"])
-        self.assertEqual(config["pressure_before_seconds"], 60)
+        self.assertEqual(config["auto_tune_seconds"], 150)
+        self.assertEqual(config["pressure_before_seconds"], 150)
         self.assertEqual(config["pressure_after_seconds"], 120)
 
 
@@ -157,6 +185,9 @@ class MySQLShapTests(unittest.TestCase):
         self.assertIn("reliability", result)
         manifest = json.loads((MYSQL_MODEL / "manifest.json").read_text(encoding="utf-8"))
         self.assertLess(manifest["validation"]["maePercentagePoints"], 5.0)
+        self.assertIn("JOIN::optimize", manifest["featureNames"])
+        self.assertIn("JOIN::make_join_plan", manifest["featureNames"])
+        self.assertIn("JOIN::estimate_rowcount", manifest["featureNames"])
         self.assertEqual(manifest.get("featureFilter"), "MySQL source/function symbols only")
         self.assertFalse(any(name.startswith("std::") for name in manifest["featureNames"]))
 

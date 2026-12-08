@@ -119,9 +119,10 @@
       </div><p class="ki-sub">This page shows a compact evidence view; large function/stack arrays are truncated for fast loading. <a class="ki-button" href="${esc(data.fullEvidenceUrl||('/api/v1/keeninsight/alerts/'+encodeURIComponent(data.id)+'?full=1'))}" download="${esc(data.id)}-full-evidence.json">Download full evidence JSON</a></p>`;
   }
 
-  function renderTuningRationale(r) {
+  function renderTuningRationale(r,d) {
     if(!r) return '';
-    const rootText=r.root_cause_en||r.root_cause;
+    const hasCodeChain=Boolean(d?.codeInsight?.parameters?.length);
+    const rootText=hasCodeChain?'':(r.root_cause_en||r.root_cause);
     const root=rootText?`<div class="ki-tuning-root">${esc(rootText)}</div>`:'';
     const validationText=r.validation_en||r.validation;
     const validation=validationText?`<h3>Replay result</h3><div class="ki-tuning-validation">${esc(validationText)}</div>`:'';
@@ -133,7 +134,7 @@
     if(!ci||!ci.parameters?.length) return '';
     const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
     const phaseLabels={planner:'Source / parameter evidence',execution:'Runtime execution evidence'};
-    const effects={read_rnd_buffer_size:'MRR multi-range read buffer',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB page cache',max_connections:'connection admission'};
+    const effects={read_rnd_buffer_size:'MRR multi-range read buffer',join_buffer_size:'join buffer',innodb_buffer_pool_size:'InnoDB page cache',innodb_redo_log_capacity:'redo log disk capacity',max_connections:'connection admission'};
     const phases=(primary.phases||[]).filter(ph=>(ph.functions||[]).length).map(ph=>{const nodes=ph.functions.slice(0,9);return `<div style="margin:5px 0"><span class="ki-row-meta" style="font-weight:600">${phaseLabels[ph.phase]||ph.phase}</span><div style="line-height:1.9">${nodes.map(n=>esc(n.function)).join(' → ')}${ph.functions.length>nodes.length?' → …':''}</div></div>`;}).join('');
     const others=ci.parameters.filter(p=>p!==primary).map(p=>p.parameter).join(', ');
     return `<div style="background:#f3f7ff;border-left:4px solid #2f6fed;padding:10px 12px;border-radius:4px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">Code-evidence-chain explanation</div><p style="margin:4px 0">The tuning of <strong>${esc(primary.parameter)}</strong> (${esc(primary.before??'—')} → ${esc(primary.after??'—')}) is grounded in this source path:</p>${phases}<p style="margin:4px 0">Parameter effect: <strong>${esc(primary.parameter)}</strong> → ${esc(effects[primary.parameter]||'its source-level effect path')}.</p></div>`;
@@ -143,6 +144,14 @@
     const contextLabels={data_flow:'Data flow',control_flow:'Control flow'};
     const phaseLabels={planner:'Source / parameter evidence',execution:'Runtime execution evidence'};
     const scopeLabels={global:'global',session:'session'};
+    const statusLabels={completed:'completed',failed:'failed',running:'running',queued:'queued',skipped:'skipped',cancelled:'cancelled'};
+    const historyRows=(pk.tuningHistory||[]).map(h=>{
+      const gain=h.comparisonValid===false?'—':percent(h.gainRatio);
+      const state=tag(statusLabels[h.status]||h.status||'—');
+      const action=!h.isCurrent&&h.incidentId?`<a class="ki-button" href="alert-detail.html?id=${encodeURIComponent(h.incidentId)}">View</a>`:'—';
+      return [date(h.time),(h.parameters||[]).filter(Boolean).join(', ')||'not retained',(h.abnormalFunctions||[]).filter(Boolean).join(', ')||'not retained',number(h.beforeTps),number(h.afterTps),gain,state,action];
+    });
+    const historyHtml=historyRows.length?`<h3>Similar tuning history</h3><p style="margin:0 0 8px;line-height:1.8;color:#4e5969">Ordered by parameter overlap; up to five entries.</p>${table(['Time','Tuned parameters','Abnormal functions','Before TPS','After TPS','Gain','Status','Action'],historyRows)}`:'';
     const cards=(pk.parameters||[]).map(p=>{
       const manual=p.manual||{};
       const source=(p.sourceEvidence||[]).map(r=>[
@@ -167,7 +176,7 @@
       ].filter(Boolean).join('; ');
       return `<section style="margin-bottom:22px"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(p.parameter)} <span class="source-tag">${scopeLabels[p.scope]||p.scope||''}</span> <span style="font-weight:400;color:#4e5969">${esc(p.before??'—')} → ${esc(p.after??'—')}</span></div><p style="margin:6px 0;line-height:1.8"><strong>Semantic hypothesis (offline):</strong> ${esc(p.semanticHypothesisEn||p.semanticHypothesis||'No offline semantic hypothesis')}</p>${offline.length?`<div style="margin-top:6px"><strong>Offline data-flow / control-flow basis:</strong>${table(['Function','Association','Source location'],offline)}</div>`:''}<p style="margin:8px 0 0;line-height:1.8"><strong>Tuning explanation (online):</strong> ${esc(p.reasonEn||p.reason||'Not retained')}</p><p style="margin:6px 0;line-height:1.8"><strong>Online differential evidence:</strong> ${observed||'No high-signal differential function'}${pathText?`; ${pathText}`:''}</p><p style="margin:6px 0;line-height:1.8"><strong>Replay and experiment validation:</strong> ${validation||'Not retained'}</p><p style="margin:6px 0;line-height:1.8"><strong>Parameter knowledge:</strong> type ${esc(manual.type||'—')}; default ${esc(manual.default??'—')}; range ${esc(manual.min??'—')} – ${esc(manual.max??'—')}; context ${esc(manual.context||'—')}.</p><div style="margin-top:8px"><strong>Online source evidence:</strong>${source.length?table(['Function','Association','Source location','Source excerpt'],source):'No direct source evidence retained'}</div>${chainHtml}</section>`;
     }).join('');
-    return `<p style="margin:0 0 14px;line-height:1.8">Only parameters changed in this run are shown. The semantic hypothesis comes from the offline data-flow/control-flow knowledge base; online differential evidence, source associations and replay results are listed separately.</p>${cards}`;
+    return `${historyHtml}<p style="margin:0 0 14px;line-height:1.8">Only parameters changed in this run are shown. The semantic hypothesis comes from the offline data-flow/control-flow knowledge base; online differential evidence, source associations and replay results are listed separately.</p>${cards}`;
   }
 
   function renderKnowledgeBase(d){
@@ -220,13 +229,12 @@
       return `<div style="border:1px solid #e5e6eb;border-radius:6px;padding:10px;margin-bottom:10px;background:#fff"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(p.parameter)}</strong><span class="source-tag">${roleLabels[p.role]||''}</span><span class="ki-row-meta">${esc(p.before??'—')} → ${esc(p.after??'—')} · ${scopeLabels[p.scope]||p.scope||''}</span></div>${phases}${evidence}</div>`;
     };
     const primary=ci.parameters.find(p=>p.role==='primary')||ci.parameters[0];
-    const supporting=ci.parameters.filter(p=>p!==primary);
     const labels={parentFrames:'Parent / entry wrappers',systemFrames:'System / runtime / thread frames',rollbackNoise:'Rollback / undo noise',noParameterLink:'Source functions without a selected parameter link'};
     const excluded=Object.entries(ci.excluded||{}).filter(([,v])=>v&&v.count).map(([key,v])=>{
       const names=(v.items||[]).slice(0,4).map(x=>x.function).join(', ');
       return `<div class="ki-row-meta"><strong>${labels[key]||key}</strong>: ${v.count}${names?' (e.g. '+esc(names)+')':''}</div>`;
     }).join('');
-    return `${chain(primary)}${supporting.length?`<details class="ki-system-frames"><summary>Other supporting parameters (${supporting.length})</summary>${supporting.map(chain).join('')}</details>`:''}${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
+    return `${chain(primary)}${excluded?`<details class="ki-system-frames"><summary>Excluded / not used as causal evidence</summary>${excluded}</details>`:''}`;
   }
 
   function alertDetail(data){
@@ -236,12 +244,15 @@
       const metric=rl.metric==='target_business_tps'?'Target business TPS':(rl.metric||'—');
       const actual=Number(rule.actual);
       const drop=rl.drop_percent;
+      const isMySQL=rl.source==='sysinsight-mysql-demo'||/mysql/i.test(rule.name||'')||/mysql/i.test(rule.description||'');
+      const configuredSeconds=Number(rule.durationSeconds);
+      const conditionSeconds=rule.durationSeconds!=null&&Number.isFinite(configuredSeconds)?configuredSeconds:(isMySQL?'120':'30');
       const phaseLabels={pressure_before:'Pre-tuning pressure',pressure:'Pressure tuning',pressure_after:'Post-tuning pressure',baseline:'Unpressured baseline'};
-      const friendly=rl.metric==='target_business_tps'?'MySQL target business TPS drop':(rule.name||'—');
+      const friendly=rl.metric==='target_business_tps'?(isMySQL?'MySQL target business TPS drop':'Target business TPS drop'):(rule.name||'—');
       const items=[
         ['Triggered metric',metric],
         ['Triggered value',Number.isFinite(actual)?number(actual,2)+' TPS':shown(rule.actual)],
-        ['Trigger condition',drop?`${drop}% drop / 30s`:(rule.description||'—')],
+        ['Trigger condition',drop?`${drop}% drop / ${conditionSeconds}s`:(rule.description||'—')],
         ['Trigger phase',phaseLabels[rl.phase]||rl.phase||'—']
       ];
       return `<div style="background:#f7f8fa;padding:12px;border-radius:6px"><div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px"><div><div style="font-size:12px;color:#86909c;margin-bottom:4px">Triggered alert</div><div style="font-size:15px;font-weight:600;color:#282f38" title="${esc(rule.name||'')}">${friendly}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${tag(rule.state||'not_retained')} ${tag(data.severity||'unknown')} ${tag(data.rawStatus||'unknown')}</div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px">${items.map(([k,v])=>`<div><div style="font-size:10px;color:#86909c;margin-bottom:1px">${k}</div><div style="font-size:13px;font-weight:600;color:#282f38;line-height:1.25;overflow-wrap:anywhere">${v}</div></div>`).join('')}</div></div>`;
@@ -285,11 +296,12 @@
     const settingValue=v=>v&&typeof v==='object'?v.setting:v;
     const settingUnit=v=>v&&typeof v==='object'?(v.unit||''):'';
     const rationaleByParam=new Map(((d.tuningRationale||{}).actions||[]).map(a=>[String(a.parameter),a]));
+    const primaryKnob=String(d.codeInsight?.parameters?.find(p=>p.role==='primary')?.parameter||'');
     const knobEntries=Object.entries(app.requested_configuration||d.knobs?.selected_candidate?.configuration||{}).filter(([name,value])=>{
       if(app.skipped_configuration?.[name])return false;
       const setting=app.pre_settings?.[name];
       return !setting||normalizeKnob(settingValue(setting))!==normalizeKnob(value);
-    });
+    }).sort(([a],[b])=>a===primaryKnob?-1:b===primaryKnob?1:0);
     const knobs=knobEntries.map(([name,value])=>{
       const setting=app.pre_settings?.[name],skipped=app.skipped_configuration?.[name],rationale=rationaleByParam.get(String(name));
       const reasonText=rationale?.reason_en||rationale?.reason;
@@ -300,28 +312,30 @@
     const s=d.shapAnalysis;
     let shap=empty('No SHAP evidence');
     if(s?.status==='completed'&&s.features?.length){
-      const max=Math.max(...s.features.map(f=>Math.abs(f.shapValue)),1e-12);
+      const shapFeatures=s.features;
+      const max=Math.max(...shapFeatures.map(f=>Math.abs(f.shapValue)),1e-12);
       const lowConfidence=s.reliability?.status==='low_confidence'?'':'';
       const shapHeader='<div class="shap-feature shap-header"><div>Function</div><div>Feature value</div><div>SHAP contribution</div><div>Impact (pp)</div></div>';
-      shap=shapHeader+s.features.map(f=>{
+      shap=shapHeader+shapFeatures.map(f=>{
         const positive=f.shapValue>=0,width=Math.abs(f.shapValue)/max*50;
         return `<div class="shap-feature"><div class="shap-name" title="${esc((f.parameters||[]).join(', '))}">${esc(f.name)}</div><div class="shap-value">${f.isAggregate?'aggregate':number(f.value)}</div><div class="shap-bar ki-shap-diverging"><div class="shap-bar-fill ${positive?'low':'high'}" style="position:absolute;left:${positive?50:50-width}%;width:${width}%"></div></div><div class="shap-impact" style="color:${positive?'#008943':'#c62c20'}">${positive?'+':''}${number(f.shapValue*100,3)} pp</div></div>`;
       }).join('');
     }
     const notMeasured=interrupted?'Not completed (workflow interrupted)':'Not measured';
     const noValidation=interrupted?'Tuning not executed':'No validation';
-    const rationaleHtml=renderTuningRationale(d.tuningRationale);
+    const rationaleHtml=renderTuningRationale(d.tuningRationale,d);
     const lab=d.relatedLabRun||{},lc=lab.comparison||{};
     const hasLabTps=lc.pressure_before_tps!=null&&lc.pressure_after_tps!=null;
+    const labPending=!!lab.run_id&&!hasLabTps;
     const tps=value=>value==null?'—':Number(value).toFixed(2)+' TPS';
     const tpsSummary='';
     const replayNote='';
-    const tuningLabels=hasLabTps?{
+    const tuningLabels=(hasLabTps||labPending)?{
       beforeTuning_label1:'Pressure before TPS',beforeTuning_label2:'Baseline TPS',beforeTuning_label3:'Lab status',
-      afterTuning_label1:'Pressure after TPS',afterTuning_label2:'Tuning gain',afterTuning_label3:'After / baseline'
+      afterTuning_label1:'Pressure after TPS',afterTuning_label2:'Tuning gain',afterTuning_label3:lc.baseline_tps==null?'Same-pressure lab state':'After / baseline'
     }:{};
     const chainExplanation=renderEvidenceExplanation(d);
-    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:chainExplanation+(rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.')),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms'),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms'),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms'),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):esc(c.metric||noValidation),afterTuning_state:hasLabTps?percent(lc.recovery_ratio):tag(app.status||'not_applied')})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
+    return backfillNote+window.KeenInsightLayouts.alert({rules,profiling,shap,functions:functionsHtml,knobs,explanation:chainExplanation+(rationaleHtml||shown(data.diagnosis?.explanation||data.message||'No root-cause explanation retained.')),...tuningLabels,tpsSummary,replayNote,beforeTuning_latency:hasLabTps?tps(lc.pressure_before_tps):(labPending?'Same-pressure TPS pending':(c.baseline_ms==null?notMeasured:number(c.baseline_ms)+' ms')),afterTuning_latency:hasLabTps?tps(lc.pressure_after_tps):(labPending?'Same-pressure TPS pending':(c.tuned_ms==null?notMeasured:number(c.tuned_ms)+' ms')),beforeTuning_restored:hasLabTps?tps(lc.baseline_tps):'—',afterTuning_restored:hasLabTps?(lc.tuning_gain_tps==null?'—':`+${number(lc.tuning_gain_tps)} TPS (${percent(lc.tuning_gain_ratio)})`):(labPending?'—':(c.restored_ms==null?notMeasured:number(c.restored_ms)+' ms')),beforeTuning_state:hasLabTps?tag(lab.status||'completed'):(labPending?tag(lab.phase||lab.status||'running'):esc(c.metric||noValidation)),afterTuning_state:hasLabTps?(lc.recovery_ratio==null?tag(lab.status||'completed'):percent(lc.recovery_ratio)):(labPending?tag(lab.phase||lab.status||'running'):tag(app.status||'not_applied'))})+`<details class="ki-evidence"><summary>Workflow evidence · runtime call chains, LLM tuning, apply, retest and restoration</summary><div class="ki-evidence-body">${alertEvidence(data)}</div></details>`;
   }
 
   async function showRunDetail(runId, incidentParam) {

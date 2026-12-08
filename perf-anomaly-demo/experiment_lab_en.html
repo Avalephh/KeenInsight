@@ -141,7 +141,7 @@
         : 'http://123.56.83.97:8002/d/local-postgresql-demo';
       $('labNotice').textContent = mysql
         ? 'This is the MySQL experiment console: it runs the normal MySQL TPC-C control workload while the selected scenario injects external transactions. After the pressure window it applies the validated MySQL dynamic-variable candidate and restores the original configuration when the experiment ends; mysqld is never restarted.'
-        : '“Run baseline” runs only the tp_normal.sql control workload and keeps it running until you switch modes or stop it. “Pressure + baseline” immediately runs the selected scenario’s external pressure together with the same baseline control workload; after 120 seconds of pressure it applies the validated SysInsight candidate and continues with the tuned configuration. Clicking “Run baseline” again stops pressure, restores the initial configuration, and resumes the continuous baseline. The experiment keeps fixed normal/pressure TPS targets and CPU/memory/task guardrails; dangerous items such as shared memory, work_mem, max_connections, fsync and max_wal_size are audited but not applied, and PostgreSQL is never restarted.';
+        : '“Run baseline” runs only the tp_normal.sql control workload and keeps it running until you switch modes or stop it. “Pressure + baseline” immediately runs the selected scenario’s external pressure together with the same baseline control workload; after the alert rule's configured hold duration plus a 30-second margin of pressure it applies the validated SysInsight candidate and continues with the tuned configuration. Clicking “Run baseline” again stops pressure, restores the initial configuration, and resumes the continuous baseline. The experiment keeps fixed normal/pressure TPS targets and CPU/memory/task guardrails; dangerous items such as shared memory, work_mem, max_connections, fsync and max_wal_size are audited but not applied, and PostgreSQL is never restarted.';
     }
 
     function metric(value, digits = 2) {
@@ -333,7 +333,10 @@
         } else if (mode === 'baseline') {
           message('Baseline started; it keeps running until you switch to pressure mode or stop it.');
         } else {
-          message('Pressure + baseline started; automatic tuning runs after about 120 seconds, then the tuned configuration keeps running.');
+          const dbms = String(catalog?.database?.dbms || '').toLowerCase();
+          const fallback = dbms === 'mysql' || dbms === 'mariadb' ? 150 : 120;
+          const autoSeconds = Number(v.run?.config?.auto_tune_seconds || fallback);
+          message(`Pressure + baseline started; automatic tuning runs after about ${autoSeconds} seconds, then the tuned configuration keeps running.`);
         }
         await refreshAll();
       } catch (e) { message(`${label} failed: ` + e.message, true); }

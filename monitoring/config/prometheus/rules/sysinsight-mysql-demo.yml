@@ -12,12 +12,12 @@ groups:
           # last value for the lookback window, but only a fresh scrape can
           # represent pressure that is actually active now.
           (time() - timestamp(sysinsight_dream_lab_tpcc_business_tps{job="sysinsight_mysql_bridge",phase="pressure_before"}) < 20)
-        for: 30s
+        for: 120s
         labels:
           severity: warning
           source: sysinsight-mysql-demo
           metric: target_business_tps
           drop_percent: "10"
         annotations:
-          summary: "MySQL target business TPS: 10% drop for 30s"
-          description: "MySQL target business TPS is below 90% of the baseline maximum for 30 seconds."
+          summary: "MySQL target business TPS: sustained 10% drop"
+          description: "MySQL target business TPS is below 90% of the baseline maximum for the alert rule's configured hold duration."

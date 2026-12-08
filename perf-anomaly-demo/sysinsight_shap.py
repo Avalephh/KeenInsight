@@ -27,6 +27,12 @@ DEFAULT_MODEL = ROOT / "models" / "sysinsight_pg12_tps"
 MYSQL_MODEL = ROOT / "models" / "sysinsight_mysql_tps"
 DEFAULT_MYSQL_SOURCE = ROOT / "results" / "mysql_shap_windows"
 SCHEMA = "keeninsight.shap.v1"
+MYSQL_MODEL_EXTRA_ASSOCIATIONS = {
+    "JOIN::optimize": ("read_rnd_buffer_size",),
+    "JOIN::make_join_plan": ("read_rnd_buffer_size",),
+    "JOIN::estimate_rowcount": ("read_rnd_buffer_size",),
+}
+
 
 
 def sha(path):
@@ -95,6 +101,8 @@ def mysql_associations():
                 # as _db_keyword_ that do not denote real perf symbols.
                 if name and not name.startswith("_"):
                     mapping.setdefault(name, set()).add(knob)
+    for function, knobs in MYSQL_MODEL_EXTRA_ASSOCIATIONS.items():
+        mapping.setdefault(function, set()).update(knobs)
     return mapping
 
 

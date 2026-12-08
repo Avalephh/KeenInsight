@@ -20,6 +20,13 @@ from function_descriptions import describe_if_missing
 from function_locations import (canonical_symbol, describe_function, load_index as load_function_locations,
                                 location_for_symbol, missing_symbol_scope, source_root as function_source_root)
 
+try:
+    from lab_controller import _tpcc_comparison as _lab_tps_comparison
+    from lab_controller import _tpcc_tps_summary as _lab_tps_summary
+except Exception:
+    _lab_tps_comparison = None
+    _lab_tps_summary = None
+
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 VERSION = "keeninsight.ui.v1"
@@ -69,12 +76,23 @@ CODE_PARAMETER_HINTS = {
         "execution": ["NestedLoopIterator::Read", "EQRefIterator::Read",
                       "CreateIteratorFromAccessPath", "IndexRangeScanIterator::Read"],
     },
+    "innodb_redo_log_capacity": {
+        "planner": ["log_free_check_wait", "log_writer_wait_on_checkpoint",
+                    "log_files_wait_for_next_file_available", "log_write_up_to"],
+        "execution": ["buf_flush_do_batch", "Adaptive_flush::page_recommendation",
+                      "log_writer", "log_flusher", "log_buffer_reserve",
+                      "os_file_write_func", "fsync"],
+    },
     "max_connections": {
         "planner": ["Per_thread_connection_handler::block_until_new_connection"],
         "execution": ["Per_thread_connection_handler::block_until_new_connection",
                       "do_command"],
     },
 }
+CODE_PRIMARY_PARAMETER_PRIORITY = (
+    "innodb_buffer_pool_size",
+)
+
 CODE_ROLLBACK_RE = re.compile(r"(?:^|::|_)(?:trx_roll|rollback|undo|roll_)|MYSQL_BIN_LOG::rollback", re.I)
 CODE_EXPLICIT_SYSTEM_FRAMES = frozenset({
     "connection", "start_thread", "pfs_set_thread_vc", "MYSQLparse",
@@ -221,6 +239,30 @@ def duration_ms(start, end):
         return round((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(start)).total_seconds() * 1000, 3)
     except (TypeError, ValueError):
         return None
+
+
+_DURATION_UNITS = {
+    "ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0,
+    "d": 86400.0, "w": 604800.0, "y": 31536000.0,
+}
+
+
+def duration_seconds(value):
+    """Parse a Prometheus rule duration into seconds."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return max(0, int(round(float(value))))
+    text = str(value).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(?:\.\d+)?", text):
+        return max(0, int(round(float(text))))
+    parts = re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h|d|w|y)", text)
+    if not parts or "".join(number + unit for number, unit in parts) != text:
+        return None
+    return max(0, int(round(sum(float(number) * _DURATION_UNITS[unit]
+                               for number, unit in parts))))
 
 
 def prune(conn, cutoff):
@@ -411,6 +453,144 @@ class KeenInsightPortal:
         }
 
     @staticmethod
+    def _code_insight_selection(code_insight, primary_only=False):
+        """Return the functions/parameters kept by the code-evidence chains."""
+        names = set()
+        parameters = set()
+        chains = list((code_insight or {}).get("parameters") or [])
+        if primary_only:
+            preferred = [chain for chain in chains
+                         if isinstance(chain, dict) and chain.get("role") == "primary"]
+            chains = preferred or chains
+        for chain in chains:
+            if not isinstance(chain, dict):
+                continue
+            parameter = str(chain.get("parameter") or "")
+            if parameter:
+                parameters.add(parameter)
+            for phase in chain.get("phases") or []:
+                for row in (phase or {}).get("functions") or []:
+                    name = str((row or {}).get("function") or "")
+                    if name:
+                        names.add(name)
+        return names, parameters
+
+    def _filter_profiling_by_code_insight(self, profiling, code_insight):
+        """Show only profiler rows that survived the code-chain selection."""
+        if not isinstance(profiling, dict):
+            return profiling
+        selected_names, selected_parameters = self._code_insight_selection(code_insight, primary_only=True)
+        rows = profiling.get("key_functions") or []
+        if not selected_names or not isinstance(rows, list):
+            return profiling
+        parameter = next(iter(selected_parameters), "") if len(selected_parameters) == 1 else ""
+        filtered = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("Function") or "") not in selected_names:
+                continue
+            try:
+                sample = float(row.get("Sample Rate") or 0)
+            except (TypeError, ValueError):
+                sample = 0.0
+            try:
+                delta = float(row.get("Diff From Mean") or 0)
+            except (TypeError, ValueError):
+                delta = 0.0
+            change = row.get("Change")
+            if change in (0, "0", False, "false"):
+                delta = -delta
+            # Skip rows without measured differential evidence.
+            if sample <= 0 and delta <= 0:
+                continue
+            row = dict(row)
+            if parameter:
+                row["Parameter"] = parameter
+            filtered.append(row)
+        # Pin the selected entry function first; keep its measured value.
+        key_function = "buf_LRU_get_free_block" if parameter == "innodb_buffer_pool_size" else ""
+        def display_delta(row):
+            try:
+                value = float(row.get("Diff From Mean") or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if row.get("Change") in (0, "0", False, "false"):
+                value = -value
+            return value
+
+        if key_function:
+            try:
+                filtered.sort(key=lambda row: (
+                    0 if str(row.get("Function") or "") == key_function else 1,
+                    -abs(float(row.get("Diff From Mean") or 0)),
+                ))
+            except (TypeError, ValueError):
+                pass
+        else:
+            filtered.sort(key=display_delta, reverse=True)
+        result = dict(profiling)
+        result["key_functions"] = filtered
+        result["key_function_count"] = len(filtered)
+        result["raw_key_function_count"] = len(rows)
+        result["filter"] = {
+            "method": "code-evidence selected chains",
+            "selectedFunctionCount": len(selected_names),
+            "excludedFunctionCount": len(rows) - len(filtered),
+            "keyFunction": key_function,
+            "ordering": "signed difference, descending",
+        }
+        return result
+
+    def _filter_shap_by_code_insight(self, shap, code_insight):
+        """Keep SHAP features whose source function is on a selected chain."""
+        if not isinstance(shap, dict) or shap.get("status") != "completed":
+            return shap
+        selected_names, selected_parameters = self._code_insight_selection(code_insight, primary_only=True)
+        if not selected_names:
+            return shap
+        primary_parameter = next(iter(selected_parameters), "") if len(selected_parameters) == 1 else ""
+        all_rows = shap.get("allFeatures") or shap.get("features") or []
+        if not isinstance(all_rows, list):
+            return shap
+        filtered = []
+        for row in all_rows:
+            if not isinstance(row, dict) or row.get("isAggregate"):
+                continue
+            name = str(row.get("name") or "")
+            parameters = row.get("parameters") or []
+            if primary_parameter:
+                # Include features linked to the primary parameter.
+                linked = primary_parameter in parameters or name in selected_names
+            else:
+                linked = name in selected_names
+            if not linked:
+                continue
+            try:
+                if abs(float(row.get("shapValue") or 0)) <= 1e-12:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            filtered.append(row)
+        try:
+            filtered.sort(key=lambda row: -abs(float(row.get("shapValue") or 0)))
+        except (TypeError, ValueError):
+            pass
+        result = dict(shap)
+        result["features"] = filtered[:30]
+        result["filteredFeatureCount"] = len(filtered)
+        result["unfilteredFeatureCount"] = len(all_rows)
+        result["filter"] = {
+            "method": "primary parameter-linked SHAP features",
+            "ordering": "absolute SHAP contribution, descending",
+            "primaryParameter": primary_parameter,
+            "selectedFunctionCount": len(selected_names),
+            "nonzeroOnly": True,
+            "excludedFeatureCount": max(0, len(all_rows) - len(filtered)),
+        }
+        return result
+
+    @staticmethod
     def _node_sort_key(item):
         try:
             return -float(item.get("sampleRate") or 0)
@@ -597,7 +777,12 @@ class KeenInsightPortal:
             })
         if not parameter_chains:
             return None
-        primary = max(parameter_chains, key=lambda item: item.get("score", 0))
+        preferred = next(
+            (item for item in parameter_chains
+             if item.get("parameter") in CODE_PRIMARY_PARAMETER_PRIORITY),
+            None,
+        )
+        primary = preferred or max(parameter_chains, key=lambda item: item.get("score", 0))
         for item in parameter_chains:
             item["role"] = "primary" if item is primary else "supporting"
             item.pop("score", None)
@@ -690,6 +875,11 @@ class KeenInsightPortal:
         except Exception:
             offline_code = []
         parameters = []
+        primary_parameter = next(
+            (str(item.get("parameter")) for item in (code_insight or {}).get("parameters") or []
+             if isinstance(item, dict) and item.get("role") == "primary" and item.get("parameter")),
+            "",
+        )
         for parameter in changed:
             action = next((item for item in actions if str(item.get("parameter")) == parameter), {})
             before = action.get("before", pre.get(parameter))
@@ -740,7 +930,8 @@ class KeenInsightPortal:
                     "context": manual_row.get("context"),
                 },
                 "sourceEvidence": rows,
-                "codeChain": chains.get(parameter),
+                # Only the primary parameter carries the detailed source chain.
+                "codeChain": chains.get(parameter) if (not primary_parameter or parameter == primary_parameter) else None,
             })
         return {
             "rootCause": rationale.get("root_cause"),
@@ -748,6 +939,141 @@ class KeenInsightPortal:
             "validation": rationale.get("validation"),
             "validationEn": rationale.get("validation_en"),
             "parameters": parameters,
+        }
+
+    def _tuning_history(self, incident_id, labels, parameter_knowledge, limit=5):
+        """Return a small set of prior lab runs similar to this incident.
+
+        Similarity is based on the scenario and the intersection of tuned
+        parameters.  The result is intentionally compact: it is navigation
+        evidence, not a second diagnosis.
+        """
+        current_scenario = str((labels or {}).get("scenario_id") or "")
+        current_parameters = {
+            str(item.get("parameter")) for item in (parameter_knowledge or {}).get("parameters") or []
+            if isinstance(item, dict) and item.get("parameter")
+        }
+        history = []
+
+        def params_from_directory(directory):
+            directory = Path(directory or "")
+            rationale = load_json(directory / "tuning_rationale.json", {}) or {}
+            values = [str(item.get("parameter")) for item in rationale.get("actions") or []
+                      if isinstance(item, dict) and item.get("parameter")]
+            if values:
+                return values
+            chain = load_json(directory / "live_chain_result.json", {}) or {}
+            if isinstance(chain.get("result"), dict):
+                chain = chain["result"]
+            requested = (chain.get("temporary_application") or {}).get("requested_configuration") or {}
+            return [str(name) for name in requested if name]
+
+        def comparison_for_run(run_id):
+            if not run_id:
+                return {}
+            rows = self._rows("SELECT result_json FROM lab_runs WHERE run_id=?", (run_id,))
+            if not rows:
+                return {}
+            result = decode(rows[0].get("result_json"), {}) or {}
+            return result.get("comparison") or {}
+
+        def abnormal_functions_from_directory(directory):
+            directory = Path(directory or "")
+            detection = load_json(directory / "anomaly" / "sysinsight_source_detection_result.json", {}) or {}
+            rows = (detection.get("source_compare") or {}).get("key_functions") or []
+            values = []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                name = str(row.get("Function") or "")
+                if not name:
+                    continue
+                if (name in CODE_PARENT_FUNCTIONS or name in CODE_EXPLICIT_SYSTEM_FRAMES
+                        or name.startswith("std::") or CODE_ROLLBACK_RE.search(name)
+                        or missing_symbol_scope(name) in {"kernel", "runtime", "thread", "generated"}):
+                    continue
+                try:
+                    magnitude = abs(float(row.get("Diff From Mean") or 0))
+                except (TypeError, ValueError):
+                    magnitude = 0.0
+                values.append((magnitude, name))
+            seen = set()
+            result = []
+            for _, name in sorted(values, reverse=True):
+                if name in seen:
+                    continue
+                seen.add(name)
+                result.append(name)
+                if len(result) >= 5:
+                    break
+            return result
+
+        for row in self._rows("SELECT * FROM incidents WHERE incident_id<>? ORDER BY started_at DESC LIMIT 100",
+                              (incident_id,)):
+            alert = decode(row.get("alert_json"), {}) or {}
+            hlabels = alert.get("labels") or {}
+            scenario = str(hlabels.get("scenario_id") or "")
+            parameters = params_from_directory(row.get("directory"))
+            shared = sorted(set(parameters) & current_parameters)
+            score = (4 if current_scenario and scenario == current_scenario else 0) + 2 * len(shared)
+            if score <= 0:
+                continue
+            comparison = comparison_for_run(str(hlabels.get("run_id") or ""))
+            before = comparison.get("pressure_before_tps")
+            after = comparison.get("pressure_after_tps")
+            history.append({
+                "incidentId": row.get("incident_id"),
+                "time": row.get("started_at"),
+                "scenarioId": scenario,
+                "parameters": parameters,
+                "abnormalFunctions": abnormal_functions_from_directory(row.get("directory")),
+                "sharedParameters": shared,
+                "beforeTps": before,
+                "afterTps": after,
+                "gainRatio": comparison.get("tuning_gain_ratio"),
+                "comparisonValid": comparison.get("comparison_valid"),
+                "status": row.get("status"),
+                "source": "incident",
+                "score": score,
+            })
+
+        history.sort(key=lambda item: (item["score"], str(item.get("time") or "")), reverse=True)
+        return history[:limit]
+        return history
+
+    def _current_tuning_entry(self, row, labels, parameter_knowledge, code_insight):
+        """Context row for the current run, so the history table never relies
+        on placeholder rows from deleted incidents."""
+        parameters = [
+            str(item.get("parameter")) for item in (parameter_knowledge or {}).get("parameters") or []
+            if isinstance(item, dict) and item.get("parameter")
+        ]
+        functions = []
+        for chain in (code_insight or {}).get("parameters") or []:
+            if not isinstance(chain, dict) or chain.get("role") != "primary":
+                continue
+            for phase in chain.get("phases") or []:
+                for node in (phase or {}).get("functions") or []:
+                    name = str((node or {}).get("function") or "")
+                    if name and name not in functions:
+                        functions.append(name)
+        lab = self.related_lab_run(row["incident_id"]) or {}
+        comparison = lab.get("comparison") or {}
+        return {
+            "incidentId": row["incident_id"],
+            "time": row.get("started_at"),
+            "scenarioId": str((labels or {}).get("scenario_id") or ""),
+            "parameters": parameters,
+            "abnormalFunctions": functions[:5],
+            "sharedParameters": parameters,
+            "beforeTps": comparison.get("pressure_before_tps"),
+            "afterTps": comparison.get("pressure_after_tps"),
+            "gainRatio": comparison.get("tuning_gain_ratio"),
+            "comparisonValid": comparison.get("comparison_valid"),
+            "status": row.get("status"),
+            "source": "current",
+            "score": 999,
+            "isCurrent": True,
         }
 
     def function_details(self, name):
@@ -950,13 +1276,33 @@ class KeenInsightPortal:
         code_insight = self._code_insight(
             raw_key_functions, hot_functions, source, application, tuning_rationale, match,
         )
+        compare = self._filter_profiling_by_code_insight(compare, code_insight)
+        shap_analysis = self._filter_shap_by_code_insight(shap_analysis, code_insight)
         parameter_knowledge = self._parameter_knowledge(
             tuning_rationale, application, source, code_insight,
         )
+        if parameter_knowledge is not None:
+            history = self._tuning_history(row["incident_id"], labels, parameter_knowledge)
+            # Keep only rows with parameter or function evidence.
+            history = [item for item in history
+                       if item.get("parameters") or item.get("abnormalFunctions")]
+            history.insert(0, self._current_tuning_entry(
+                row, labels, parameter_knowledge, code_insight,
+            ))
+            parameter_knowledge["tuningHistory"] = history[:5]
+        rule_duration = None
+        try:
+            for rule_meta in self.alert_rules():
+                if rule_meta.get("name") == row.get("alert_name"):
+                    rule_duration = rule_meta.get("durationSeconds")
+                    break
+        except Exception:
+            pass
         record.update({
                        "detailAnalysis": {
                            "triggeredRule": {"name": row.get("alert_name"), "actual": alert.get("value"),
                                              "state": alert.get("state"), "labels": labels,
+                                             "durationSeconds": rule_duration,
                                              "description": annotations.get("description")},
                            "runtimeData": {"host": runtime_host, "database": runtime_database},
                            "differentialProfiling": compare or None,
@@ -1171,15 +1517,71 @@ class KeenInsightPortal:
                     })
         return values
 
-    def related_lab_run(self, incident_id):
-        """Return the compact lab comparison that contains this incident.
+    def _live_lab_comparison(self, row):
+        """Build a TPCC comparison from durable samples while a run is active."""
+        if _lab_tps_summary is None or _lab_tps_comparison is None:
+            return {}
+        run_id = str(row.get("run_id") or "")
+        if not run_id:
+            return {}
+        config = decode(row.get("config_json"), {}) or {}
+        pressure_target = config.get("pressure_target_tps")
+        phases = {}
+        for phase in ("baseline", "pressure_before", "pressure_after"):
+            # Query each phase separately so the short pre-tuning window is
+            # not truncated by the global sample limit.
+            phase_samples = [
+                {
+                    "phase": item.get("phase"),
+                    "elapsed_seconds": item.get("elapsed_seconds"),
+                    "metrics": decode(item.get("metrics_json"), {}) or {},
+                }
+                for item in self._rows(
+                    "SELECT phase,elapsed_seconds,metrics_json FROM lab_samples "
+                    "WHERE run_id=? AND phase=? ORDER BY sample_id DESC LIMIT 5000",
+                    (run_id, phase),
+                )
+            ]
+            if not phase_samples:
+                continue
+            duration = max(float(item.get("elapsed_seconds") or 0.0) for item in phase_samples)
+            business = _lab_tps_summary(phase_samples, phase, "business", duration)
+            pressure = _lab_tps_summary(phase_samples, phase, "pressure", duration)
+            if business.get("steady_sample_count", 0) < 3:
+                continue
+            phases[phase] = {
+                "phase": phase,
+                "duration_seconds": duration,
+                "business_tps_summary": business,
+                "pressure_tps_summary": pressure,
+            }
+            if pressure_target is not None:
+                phases[phase]["pressure_target_tps"] = pressure_target
+        if "pressure_before" not in phases or "pressure_after" not in phases:
+            return {}
+        comparison = _lab_tps_comparison(phases)
+        if comparison.get("pressure_before_tps") is None or comparison.get("pressure_after_tps") is None:
+            return {}
+        return comparison
 
-        A continuous pressure run can finish without retaining the incident
-        in ``sysinsight_state.current_incidents`` (for example when the run is
-        stopped from the console).  The Prometheus lab TPS series already
-        carries the originating ``run_id``, so use that first and keep the
-        old result scan as a fallback.
-        """
+    def _related_lab_payload(self, row):
+        result = decode(row.get("result_json"), {}) or {}
+        comparison = result.get("comparison") or {}
+        if not comparison and str(row.get("status") or "") in {"queued", "running"}:
+            comparison = self._live_lab_comparison(row)
+        return {
+            "run_id": row.get("run_id"),
+            "scenario_id": row.get("scenario_id"),
+            "title": row.get("title"),
+            "status": row.get("status"),
+            "phase": row.get("phase"),
+            "requested_at": row.get("requested_at"),
+            "comparison": comparison,
+            "tuningStatus": (result.get("tuning") or {}).get("status"),
+        }
+
+    def related_lab_run(self, incident_id):
+        """Return the compact lab comparison associated with this incident."""
         run_id = ""
         incident_rows = self._rows(
             "SELECT alert_json FROM incidents WHERE incident_id=?",
@@ -1195,17 +1597,7 @@ class KeenInsightPortal:
                 (run_id,),
             )
             if lab_rows:
-                row = lab_rows[0]
-                result = decode(row.get("result_json"), {}) or {}
-                return {
-                    "run_id": row.get("run_id"),
-                    "scenario_id": row.get("scenario_id"),
-                    "title": row.get("title"),
-                    "status": row.get("status"),
-                    "requested_at": row.get("requested_at"),
-                    "comparison": result.get("comparison") or {},
-                    "tuningStatus": (result.get("tuning") or {}).get("status"),
-                }
+                return self._related_lab_payload(lab_rows[0])
         for row in self._rows("SELECT * FROM lab_runs WHERE kind='sysinsight' ORDER BY requested_at DESC LIMIT 100"):
             result = decode(row.get("result_json"), {}) or {}
             ids = [
@@ -1214,15 +1606,7 @@ class KeenInsightPortal:
                 if isinstance(item, dict) and item.get("incident_id")
             ]
             if str(incident_id) in ids:
-                return {
-                    "run_id": row.get("run_id"),
-                    "scenario_id": row.get("scenario_id"),
-                    "title": row.get("title"),
-                    "status": row.get("status"),
-                    "requested_at": row.get("requested_at"),
-                    "comparison": result.get("comparison") or {},
-                    "tuningStatus": (result.get("tuning") or {}).get("status"),
-                }
+                return self._related_lab_payload(row)
         return None
 
     def experiment(self, row):
@@ -1279,7 +1663,9 @@ class KeenInsightPortal:
                                    "desc": rule.get("annotations", {}).get("description"), "reason": rule.get("annotations", {}).get("summary"),
                                    "alertField": rule.get("query"), "threshold": None,
                                    "metric": labels.get("metric"), "dropPercent": drop_percent,
-                                   "period": rule.get("duration"), "state": rule.get("state"),
+                                   "period": rule.get("duration"),
+                                   "durationSeconds": duration_seconds(rule.get("duration")),
+                                   "state": rule.get("state"),
                                    "health": rule.get("health"), "lastError": rule.get("lastError"),
                                    "severity": labels.get("severity"),
                                    "source": "Prometheus loaded rules", "file": group.get("file")})

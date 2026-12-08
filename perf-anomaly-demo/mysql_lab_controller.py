@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import statistics
 import threading
@@ -72,6 +73,11 @@ MYSQL_SCENARIOS = [
      "focus_order": 6, "normal_sql": "tp_normal.sql",
      "transactions": ["Order Status (hot warehouse/district)"]},
 ]
+# Used when rule metadata is unavailable; otherwise the loaded rule duration
+# determines the pre-tuning pressure window.
+MYSQL_DEFAULT_ALERT_HOLD_SECONDS = 120
+MYSQL_ALERT_MARGIN_SECONDS = 30
+
 for _scenario in MYSQL_SCENARIOS:
     _scenario.setdefault("sql", "tp_normal.sql")
     _scenario.setdefault("pressure_mode", "open_loop_fixed_rate")
@@ -104,6 +110,33 @@ def _bounded_int(value: Any, name: str, default: int, minimum: int, maximum: int
     return number
 
 
+_DURATION_UNITS = {
+    "ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0,
+    "d": 86400.0, "w": 604800.0, "y": 31536000.0,
+}
+
+
+def _duration_seconds(value: Any) -> Optional[int]:
+    """Parse a Prometheus duration value from the rules API or YAML text."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return max(0, int(round(float(value))))
+        except (TypeError, ValueError):
+            return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(?:\.\d+)?", text):
+        return max(0, int(round(float(text))))
+    parts = re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h|d|w|y)", text)
+    if not parts or "".join(number + unit for number, unit in parts) != text:
+        return None
+    return max(0, int(round(sum(float(number) * _DURATION_UNITS[unit]
+                               for number, unit in parts))))
+
+
 class MySQLLabController:
     def __init__(self, bridge: Any) -> None:
         self.bridge = bridge
@@ -130,6 +163,26 @@ class MySQLLabController:
             self.bridge.args.host, self.bridge.args.port, self.bridge.args.db_user,
             self._password, database=self.bridge.args.db, timeout=float(self.bridge.args.db_timeout),
         )
+
+    def _alert_hold_seconds(self) -> int:
+        """Read the active alert rule's ``for`` duration from Prometheus."""
+        bridge = getattr(self, "bridge", None)
+        prometheus = getattr(bridge, "prometheus", None)
+        if prometheus is None:
+            return MYSQL_DEFAULT_ALERT_HOLD_SECONDS
+        alert_name = str(getattr(getattr(bridge, "args", None), "alert_name", "") or "")
+        try:
+            payload = prometheus._get("/api/v1/rules", {"type": "alert"})
+            for group in (payload.get("data") or {}).get("groups") or []:
+                for rule in group.get("rules") or []:
+                    if alert_name and rule.get("name") != alert_name:
+                        continue
+                    seconds = _duration_seconds(rule.get("duration"))
+                    if seconds is not None:
+                        return seconds
+        except Exception:
+            pass
+        return MYSQL_DEFAULT_ALERT_HOLD_SECONDS
 
     def catalog(self) -> Dict[str, Any]:
         return {
@@ -186,12 +239,15 @@ class MySQLLabController:
         return {"status": "completed", "note": "MySQL lab uses SET GLOBAL variables and restores them per run; no restart is performed."}
 
     def _config(self, case: Mapping[str, Any], body: Mapping[str, Any], continuous_mode: Optional[str] = None) -> Dict[str, Any]:
+        alert_hold_seconds = self._alert_hold_seconds()
+        min_pressure_before = alert_hold_seconds + MYSQL_ALERT_MARGIN_SECONDS
         normal_clients = _bounded_int(body.get("normal_clients"), "normal_clients", 2, 1, 16)
         pressure_clients = _bounded_int(body.get("pressure_clients"), "pressure_clients", case["clients"], 1, 32)
         baseline_seconds = _bounded_int(body.get("baseline_seconds"), "baseline_seconds", 60, 5, 300)
-        pressure_seconds = _bounded_int(body.get("pressure_seconds"), "pressure_seconds", 180, 10, 300)
-        before = max(5, pressure_seconds // 2)
-        after = pressure_seconds - before
+        requested_pressure_seconds = _bounded_int(body.get("pressure_seconds"), "pressure_seconds", 180, 10, 3600)
+        before = max(requested_pressure_seconds // 2, min_pressure_before)
+        after = max(requested_pressure_seconds // 2, requested_pressure_seconds - before, 5)
+        pressure_seconds = before + after
         normal_target = round(500.0 * normal_clients / 2.0, 1)
         pressure_target = round(float(case["pressure_target_tps"]) * pressure_clients / float(case["clients"]), 1)
         config = {
@@ -206,13 +262,19 @@ class MySQLLabController:
             "primary_metric_source": "MySQL normal TPCC control workload",
             "secondary_metric": "pressure_injection_tps",
             "actual_prometheus_alert": True,
+            "alert_rule_hold_seconds": alert_hold_seconds,
+            "alert_rule_tuning_window_seconds": min_pressure_before,
             "dbms": "mysql",
         }
         if continuous_mode:
             mode = str(continuous_mode).lower()
             if mode not in {"baseline", "pressure"}:
                 raise ValueError("continuous mode must be baseline or pressure")
-            auto = _bounded_int(body.get("auto_tune_seconds"), "auto_tune_seconds", 120, 10, 600)
+            auto = max(
+                _bounded_int(body.get("auto_tune_seconds"), "auto_tune_seconds",
+                             min_pressure_before, 10, 7200),
+                min_pressure_before,
+            )
             seconds = _bounded_int(body.get("continuous_seconds"), "continuous_seconds", CONTINUOUS_SECONDS, 30, 86400)
             pressure = mode == "pressure"
             config.update({

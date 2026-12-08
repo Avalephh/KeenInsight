@@ -22,6 +22,7 @@ UNSAFE_VARIABLES = frozenset({
 })
 DYNAMIC_GLOBAL = frozenset({
     "innodb_buffer_pool_size", "innodb_io_capacity", "innodb_io_capacity_max",
+    "innodb_redo_log_capacity",
     "innodb_flush_log_at_trx_commit", "innodb_adaptive_hash_index",
     "innodb_adaptive_flushing", "innodb_max_dirty_pages_pct",
     "table_open_cache", "table_definition_cache", "thread_cache_size",
