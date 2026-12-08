@@ -1,192 +1,91 @@
 # KeenInsight
 
-<div align="center">
+This repository contains several generations of the KeenInsight research and
+demo work. The branches are intentionally separated by use case; the `main`
+branch is the repository landing page, while the runnable implementations live
+on the branches below.
 
-**A Comprehensive System Intelligence & Performance Analytics Platform**
+## Which branch should I use?
 
-![Python](https://img.shields.io/badge/Python-59.7%25-blue)
-![C++](https://img.shields.io/badge/C%2B%2B-20.6%25-brightgreen)
-![Vue](https://img.shields.io/badge/Vue-8.8%25-4FC08D)
-![License](https://img.shields.io/badge/License-MIT-green)
-![Status](https://img.shields.io/badge/Status-Active-success)
+| Goal | Branch | Contents | Entry point |
+| --- | --- | --- | --- |
+| Run the current KeenInsight demo | `v2-demo-stack` | MySQL and PostgreSQL demo stacks, bilingual portal, SysInsight/DREAM bridge, tuning lab, SHAP model, Prometheus rules and Grafana dashboards | `bash scripts/deploy.sh install` |
+| Run the PostgreSQL evidence-first control plane | `v2-control-plane` | PostgreSQL control plane with Docker Compose, eBPF/BCC collection, event pipeline, probe adaptation, diagnosis, RAG and tuning workflows | `docker compose up --build` |
+| Reproduce the eBPF paper experiments | `experiment/ebpf-paper-20261103` | Bounded eBPF collection, six-case TPS comparison, hybrid diagnosis and tuning pipeline | See the branch README |
+| Read the replay/thesis material | `db-replay` | Replay evaluation design, thesis chapters and supporting documentation | See the branch documentation |
+| Inspect the original Vue/Python/C++ reference | `main` | Historical frontend/backend/C++ layout and project landing page | Reference only |
 
-</div>
+## v2-demo-stack
 
-## 📋 Project Overview
+This is the current runnable demo stack described in most of the project
+documentation.
 
-KeenInsight is a powerful system insight and performance analytics platform that integrates multiple technology stacks, providing deep system monitoring, performance optimization, and data analysis capabilities. The project adopts a front-end and back-end separation architecture, combined with high-performance C++ modules to achieve efficient data processing.
+It contains:
 
-## 🌟 Core Features
+- `monitoring/` - Prometheus, node_exporter, postgres_exporter and Grafana OSS
+  configuration, alert rules and dashboards;
+- `perf-anomaly-demo/` - the SysInsight/DREAM bridge, read-only portal API,
+  English and Chinese portal pages, MySQL and PostgreSQL tuning labs, SHAP
+  model artifacts and function/source evidence;
+- `sysinsight-tuning-demo/` - isolated single-step tuning replay;
+- deployment, validation and test scripts under `scripts/` and
+  `perf-anomaly-demo/`.
 
-- **System Monitoring** - Real-time monitoring of system runtime status and performance metrics
-- **Performance Analysis** - In-depth analysis of system bottlenecks and optimization directions
-- **Data Visualization** - Interactive dashboards based on Vue framework
-- **High-Performance Processing** - C++ accelerated data processing modules
-- **Scalable Architecture** - Modular design for easy extension and maintenance
+Typical local entry points after deployment:
 
-## 🛠️ Technology Stack
+| Service | PostgreSQL | MySQL |
+| --- | --- | --- |
+| English portal | `http://127.0.0.1:8001/keeninsight/` | `http://127.0.0.1:8006/keeninsight/` |
+| Chinese portal | `http://127.0.0.1:8004/keeninsight/` | `http://127.0.0.1:8007/keeninsight/` |
+| Experiment lab | `http://127.0.0.1:8001/lab` | `http://127.0.0.1:8006/lab` |
+| Grafana | `http://127.0.0.1:8002/` | `http://127.0.0.1:8002/` |
+| Prometheus | `http://127.0.0.1:8003/` | `http://127.0.0.1:8003/` |
 
-| Technology | Percentage | Purpose |
-|------------|-----------|---------|
-| **Python** | 59.7% | Backend core logic, data processing |
-| **C++** | 20.6% | High-performance computing, system-level operations |
-| **Vue** | 8.8% | Frontend UI, interactive display |
-| **TypeScript** | 2.5% | Type-safe frontend development |
-| **Makefile** | 4.4% | Build and compilation management |
-| **CMake** | 2.0% | C++ project building |
+The full deployment, configuration, data-preparation and experiment
+instructions are in the branch README:
+<https://github.com/Avalephh/KeenInsight/blob/v2-demo-stack/README.md>.
 
-## 📦 Project Structure
+## v2-control-plane
 
+This branch implements a PostgreSQL-focused, evidence-first control plane. It
+contains a Dockerized application under `app/`, a console and legacy-compatible
+page set, a background collector, eBPF/BCC monitoring, an event pipeline with a
+PostgreSQL outbox, probe adaptation, model-assisted diagnosis, source/LLVM
+analysis, RAG retrieval and typed tuning workflows.
+
+Quick start:
+
+```bash
+git checkout v2-control-plane
+docker compose up --build
 ```
-KeenInsight/
-├── sysinsight_front/          # Vue frontend application
-├── backend/                   # Python backend service
-├── core/                      # C++ high-performance modules
-├── Makefile                   # Build scripts
-├── CMakeLists.txt            # CMake build configuration
-└── README.md                 # Project documentation
+
+Then open <http://localhost:8000> for the demo shell and
+<http://localhost:8000/console> for the control plane.
+
+The implementation, measurement and audit notes are in the branch README and
+`docs/` directory:
+<https://github.com/Avalephh/KeenInsight/tree/v2-control-plane>.
+
+## Other branches
+
+- `experiment/ebpf-paper-20261103` contains the eBPF collection and six-case
+  paper experiment pipeline.
+- `db-replay` contains the replay/thesis documentation and supporting files.
+- Retired branches are preserved as Git tags under `archive/*`. List them with:
+
+```bash
+git tag -l 'archive/*'
 ```
 
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Python 3.8+
-- Node.js 16+ with npm
-- C++ compiler (GCC/Clang)
-- CMake 3.10+
-
-### Installation Steps
-
-#### 1. Clone the Repository
+## Start from a clean checkout
 
 ```bash
 git clone https://github.com/Avalephh/KeenInsight.git
 cd KeenInsight
+git branch -a
 ```
 
-#### 2. Backend Setup
-
-```bash
-# Create Python virtual environment
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
-# or
-venv\Scripts\activate  # Windows
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-#### 3. Frontend Setup
-
-```bash
-cd sysinsight_front
-
-# Install dependencies
-npm install
-
-# Run in development mode
-npm run dev
-
-# Production build
-npm run build
-```
-
-#### 4. Compile C++ Modules
-
-```bash
-# In project root directory
-mkdir build
-cd build
-cmake ..
-make
-```
-
-## 📖 Usage Guide
-
-### Development
-
-```bash
-# Start backend service
-python main.py
-
-# Start frontend development server (in a new terminal)
-cd sysinsight_front
-npm run dev
-```
-
-### Testing
-
-```bash
-# Frontend unit tests
-npm run test:unit
-
-# Frontend E2E tests
-npm run test:e2e
-
-# Code linting
-npm run lint
-```
-
-### Build for Production
-
-```bash
-# Frontend build
-npm run build
-
-# C++ module build
-make release
-```
-
-## 🔧 Configuration
-
-For detailed configuration instructions, please refer to the documentation of each module:
-
-- [Frontend Configuration](./sysinsight_front/README.md)
-- [Backend Configuration](./backend/README.md)
-- [C++ Module Configuration](./core/README.md)
-
-## 📝 Recommended Development Environment
-
-### IDE Recommendations
-
-**Frontend Development:**
-- VS Code + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar)
-- Disable Vetur extension, use official Vue extension
-
-**Backend Development:**
-- PyCharm / VS Code + Python extension
-- Enable type checking and linting
-
-**C++ Development:**
-- CLion / VS Code + C/C++ extension
-- CMake support
-
-### Browser Tools
-
-- [Vue.js DevTools](https://devtools.vuejs.org/) - Vue debugging tool
-- Browser DevTools custom object formatters
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. Fork this repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for details.
-
-## 👨‍💻 Author
-
-**Avalephh** - [GitHub Profile](https://github.com/Avalephh)
-
-## 💬 Support & Feedback
-
-- Submit [Issues](https://github.com/Avalephh/KeenInsight/issues) to report problems
-- Submit [Pull Requests](https://github.com/Avalephh/KeenInsight/pulls) to contribute code
+Choose the branch that matches your task, then follow its README. The
+`v2-demo-stack` and `v2-control-plane` branches are independent runnable
+stacks; do not mix their deployment instructions.
