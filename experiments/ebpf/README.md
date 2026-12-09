@@ -1,7 +1,7 @@
 # 论文采集实验：独立于展示系统的 eBPF 路径
 
 基线：`opensource/clean-20261027` / `54026fc`。实验分支：
-`experiment/ebpf-paper-20261103`。
+`experiment/ebpf`。
 
 依据用户提供的 `KeenInsight_VLDB_Demo.pdf` 第 2.1、2.2 节（第 2–3 页）。
 这里重建**采集层实验**，不是把原来 Prometheus 的数据换一种方式展示。

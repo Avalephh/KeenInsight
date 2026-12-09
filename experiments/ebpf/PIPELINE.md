@@ -1,7 +1,7 @@
 # eBPF 到识别、调优、复测：完整采集链路
 
 本实验的验收目标是链路贯通，不是证明某个 eBPF 开销百分比。
-代码仍在 `experiment/ebpf-paper-20261103`，保留原在线服务，不修改运行中的数据库。
+代码仍在 `experiment/ebpf`，保留原在线服务，不修改运行中的数据库。
 已完成的真实 PG/eBPF/原模型验证与边界见
 [PIPELINE_VALIDATION.md](PIPELINE_VALIDATION.md)。
 本页描述首个单 SQL 落盘链。六个原 TP 场景的正常/异常差分与业务 TPS

@@ -1,6 +1,6 @@
 # eBPF 告警 → 原 perf / PG / SQL：真实功能验收
 
-日期：2026-11-04。分支：`experiment/ebpf-paper-20261103`。
+日期：2026-11-04。分支：`experiment/ebpf`。
 实现与命令：[HYBRID.md](HYBRID.md)。
 
 ## 本轮验证什么，不验证什么

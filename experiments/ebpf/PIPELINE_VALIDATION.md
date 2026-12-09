@@ -6,7 +6,7 @@
 
 ## 版本和隔离
 
-- 实验分支：`experiment/ebpf-paper-20261103`。
+- 实验分支：`experiment/ebpf`。
 - 基线：2026-10-27 的 `opensource/clean-20261027`，
   `54026fc41c8c47eca28f3e4eae1fc1fc5e22c0e6`。
 - 设计输入：本地 `KeenInsight_VLDB_Demo.pdf` 第 2.1–2.2 节。

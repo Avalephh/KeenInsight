@@ -8,7 +8,7 @@
 
 ## 版本和环境
 
-- 分支：`experiment/ebpf-paper-20261103`；
+- 分支：`experiment/ebpf`；
   基线：`54026fc41c8c47eca28f3e4eae1fc1fc5e22c0e6`。
 - 设计输入：用户提供的 `KeenInsight_VLDB_Demo.pdf`，
   SHA256 `1ffa252559f7a3d772762e060edff4b2291e69b2c72a36409bd5a2be8d9339b3`；

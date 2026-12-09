@@ -13,7 +13,7 @@ English: [README.en.md](README.en.md)
 
 ## 当前实验分支：论文中的 eBPF 采集
 
-`experiment/ebpf-paper-20261103` 新增独立的、无展示依赖的采集实验，
+`experiment/ebpf` 新增独立的、无展示依赖的采集实验，
 不修改下面的原有演示流程。入口与实测边界见
 [eBPF 实验说明](experiments/ebpf/README.md)；用它开展采集实验，不要启动监控栈代替论文采集层。
 当前重点是贯通“eBPF 常驻事件 → 按需诊断 → 原 SysInsight → 应用/复测/恢复”，
