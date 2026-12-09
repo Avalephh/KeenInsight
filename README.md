@@ -11,7 +11,7 @@ on the branches below.
 | --- | --- | --- | --- |
 | Run the current KeenInsight demo | `v2-demo-stack` | MySQL and PostgreSQL demo stacks, bilingual portal, SysInsight/DREAM bridge, tuning lab, SHAP model, Prometheus rules and Grafana dashboards | `bash scripts/deploy.sh install` |
 | Run the PostgreSQL evidence-first control plane | `v2-control-plane` | PostgreSQL control plane with Docker Compose, eBPF/BCC collection, event pipeline, probe adaptation, diagnosis, RAG and tuning workflows | `docker compose up --build` |
-| Reproduce the eBPF paper experiments | `experiment/ebpf-paper-20261103` | Bounded eBPF collection, six-case TPS comparison, hybrid diagnosis and tuning pipeline | See the branch README |
+| Reproduce the eBPF paper experiments | `experiment/ebpf` | Bounded eBPF collection, six-case TPS comparison, hybrid diagnosis and tuning pipeline | See the branch README |
 | Read the replay/thesis material | `db-replay` | Replay evaluation design, thesis chapters and supporting documentation | See the branch documentation |
 | Inspect the original Vue/Python/C++ reference | `main` | Historical frontend/backend/C++ layout and project landing page | Reference only |
 
@@ -69,7 +69,7 @@ The implementation, measurement and audit notes are in the branch README and
 
 ## Other branches
 
-- `experiment/ebpf-paper-20261103` contains the eBPF collection and six-case
+- `experiment/ebpf` contains the eBPF collection and six-case
   paper experiment pipeline.
 - `db-replay` contains the replay/thesis documentation and supporting files.
 - Retired branches are preserved as Git tags under `archive/*`. List them with:
