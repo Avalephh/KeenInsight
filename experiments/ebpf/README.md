@@ -86,7 +86,7 @@ v2 的 `schema=keeninsight.ebpf.v2` 新增临时文件创建探针、完成聚�
 
 | 论文设计 | 实验实现 | 边界 |
 |---|---|---|
-| 数据库 Uprobe + 内核 Kprobe | 指定 DB 函数、按需执行边界及 VFS/TCP | 第一阶段仅 PG12；内核资源探针不默认常驻 |
+| 数据库 Uprobe + 内核 Kprobe | MySQL 8.0 日志/checkpoint/flush/lock 函数 + VFS；另保留 PG12 历史路径 | MySQL 需要带 C++ 符号的 mysqld；内核资源探针是否常驻由 profile 决定 |
 | query ID + 时间区间关联 | 内核维护执行栈，单调时钟；PID + OS 出生时间 + 执行开始时间构成 execution ID | PG query ID 未提供时为 null，不伪造 |
 | 只附着有诊断贡献的函数 | 固定候选白名单；可读离线 Lasso 模型选择非零系数探针 | 无训练模型时明确是 bootstrap，不是 Lasso |
 | 在线调整探针集合 | 按 Lasso 重要性/静态 bootstrap 优先级，压力下动态卸载非核心探针 | 当前单向剪枝；不实现在线扩展/重训练 |
@@ -138,6 +138,22 @@ v2 的 `schema=keeninsight.ebpf.v2` 新增临时文件创建探针、完成聚�
   `doctor` 不加载探针。`collect` 不发业务 SQL。只有 `lab` 显式创建可销毁的测试库。
 
 本机已具备 PG12.22 / Linux 5.4 / BCC 0.12 的依赖；这不代表其他内核版本已验收。
+
+## MySQL 入口
+
+MySQL 8.0 的论文目标函数、低层函数过滤、VFS 关联和自适应上报说明见
+[MYSQL.md](MYSQL.md)。入口：
+
+```bash
+python3 -m experiments.ebpf mysql doctor \
+  --mysql-binary /path/to/symbol-rich/mysqld --profile diagnostic
+python3 -m experiments.ebpf mysql collect \
+  --pid <mysqld_pid> --mysql-binary /path/to/symbol-rich/mysqld \
+  --profile diagnostic --output results/ebpf-mysql
+```
+
+系统发行版 mysqld 若缺少符号表，`doctor` 会明确列出缺失符号，不会把未采样的
+函数当成零。MySQL 采集要求符号保留的二进制；PG12 历史入口保持不变。
 
 ## 运行
 
