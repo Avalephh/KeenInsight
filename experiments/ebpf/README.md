@@ -142,7 +142,7 @@ v2 的 `schema=keeninsight.ebpf.v2` 新增临时文件创建探针、完成聚�
 ## MySQL 入口
 
 MySQL 8.0 的论文目标函数、低层函数过滤、VFS 关联和自适应上报说明见
-[MYSQL.md](MYSQL.md)。入口：
+[MYSQL.md](MYSQL.md)；TPC-C 接入试验见 [MYSQL_TRIAL.md](MYSQL_TRIAL.md)。入口：
 
 ```bash
 python3 -m experiments.ebpf mysql doctor \

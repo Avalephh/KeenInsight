@@ -7,6 +7,9 @@ def main():
     if sys.argv[1:2] == ["mysql"]:
         from .mysql_collector import main as entry
         return entry(sys.argv[2:])
+    if sys.argv[1:2] == ["mysql-plan"]:
+        from .mysql_tuning import main as entry
+        return entry(sys.argv[2:])
     if sys.argv[1:2] == ["hybrid-lab"]:
         from .hybrid_lab import main as entry
         return entry(sys.argv[2:])

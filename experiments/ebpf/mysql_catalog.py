@@ -36,6 +36,13 @@ MYSQL_PROBES: Tuple[MySQLProbe, ...] = (
 )
 BY_NAME: Dict[str, MySQLProbe] = {probe.name: probe for probe in MYSQL_PROBES}
 
+# Compiler-inlined source functions may only expose their out-of-line slow path.
+SYMBOL_ALIASES = {
+    "log_writer_wait_on_checkpoint": (
+        "log_writer_wait_on_checkpoint_pessimistic",
+    ),
+}
+
 # These are implementation helpers, not diagnostic operations.  In particular,
 # record access runs per row and would dominate a naive full-function probe set.
 LOW_LEVEL = frozenset({

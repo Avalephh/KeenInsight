@@ -60,19 +60,22 @@ sink.
 
 The MySQL binary must retain its C++ symbol table.  A binary without symbols
 can be inspected, but cannot resolve the DBMS uprobes and the driver will fail
-closed unless `--allow-missing-symbols` is explicitly supplied.  Use a
-symbol-preserving/source build for collection experiments.
+closed unless `--allow-missing-symbols` is explicitly supplied.  If a matching
+debug-symbol file is available, pass it with `--debug-symbols`; addresses are
+then resolved from the debug file while uprobes attach to the running binary.
 
 ```bash
 # Read-only symbol and kernel probe check
 python3 -m experiments.ebpf mysql doctor \
   --mysql-binary /path/to/symbol-rich/mysqld \
+  --debug-symbols /path/to/mysqld.debug \
   --profile diagnostic
 
 # Attach to one explicit mysqld PID
 python3 -m experiments.ebpf mysql collect \
   --pid <mysqld_pid> \
   --mysql-binary /path/to/symbol-rich/mysqld \
+  --debug-symbols /path/to/mysqld.debug \
   --profile diagnostic \
   --duration 30 \
   --report-seconds 1 \
@@ -82,3 +85,17 @@ python3 -m experiments.ebpf mysql collect \
 The output directory contains `manifest.json` and `events.jsonl`.  A
 `function_snapshot` contains cumulative and interval call/duration/byte
 counters; a `function_alert` must not be added to the cumulative totals.
+
+## Tuning handoff
+
+`mysql-plan` maps observed DBMS functions to a knob without inventing values:
+
+```bash
+python3 -m experiments.ebpf mysql-plan \
+  --input results/ebpf-mysql/events.jsonl \
+  --candidate '{"innodb_redo_log_capacity": 1073741824}' \
+  --output results/ebpf-mysql/tuning_plan.json
+```
+
+The candidate is applied and restored by the normal controlled configuration
+path.  See [MYSQL_TRIAL.md](MYSQL_TRIAL.md) for an end-to-end TPC-C trial.

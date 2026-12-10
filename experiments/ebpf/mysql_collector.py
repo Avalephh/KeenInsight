@@ -23,7 +23,7 @@ import time
 import uuid
 
 from .collector import Sink, atomic_json, process_identity
-from .mysql_catalog import BY_NAME, MYSQL_PROBES, SCHEMA, choose_probes
+from .mysql_catalog import BY_NAME, MYSQL_PROBES, SCHEMA, SYMBOL_ALIASES, choose_probes
 
 ROOT = Path(__file__).resolve().parent
 
@@ -72,20 +72,27 @@ def parse_symbols(text):
     return symbols
 
 
-def resolve_symbols(binary, names):
+def resolve_symbols(binary, names, debug_symbols=None):
+    source = Path(debug_symbols) if debug_symbols else Path(binary)
     try:
-        output = command(["nm", "-C", "--defined-only", str(binary)])
+        output = command(["nm", "-C", "--defined-only", str(source)])
     except Exception:
         return {}, list(names)
     symbols = parse_symbols(output)
     resolved = {}
     missing = []
     for name in names:
-        address = symbols.get(name)
-        if address is None:
+        wanted = [name] + list(SYMBOL_ALIASES.get(name, ()))
+        address = None
+        for candidate_name in wanted:
+            address = symbols.get(candidate_name)
+            if address is not None:
+                break
             candidates = [value for key, value in symbols.items()
-                          if key == name or key.startswith(name + "(")]
-            address = min(candidates) if candidates else None
+                          if key == candidate_name or key.startswith(candidate_name + "(")]
+            if candidates:
+                address = min(candidates)
+                break
         if address is None:
             missing.append(name)
         else:
@@ -93,13 +100,13 @@ def resolve_symbols(binary, names):
     return resolved, missing
 
 
-def inspect_mysql(binary, profile="diagnostic"):
+def inspect_mysql(binary, profile="diagnostic", debug_symbols=None):
     binary = Path(binary).resolve()
     if not binary.is_file():
         raise ValueError("MySQL binary not found: " + str(binary))
     names, selection = choose_probes(profile)
     user_names = [name for name in names if BY_NAME[name].kind == "user"]
-    resolved, missing = resolve_symbols(binary, user_names)
+    resolved, missing = resolve_symbols(binary, user_names, debug_symbols)
     kallsyms = Path("/proc/kallsyms").read_text(errors="replace")
     kernel = {name: (" %s" % BY_NAME[name].symbol) in kallsyms
               for name in names if BY_NAME[name].kind == "kernel"}
@@ -148,7 +155,8 @@ def collect_run(args):
     names, selection = choose_probes(args.profile)
     binary = Path(args.mysql_binary).resolve()
     resolved, missing = resolve_symbols(
-        binary, [name for name in names if BY_NAME[name].kind == "user"])
+        binary, [name for name in names if BY_NAME[name].kind == "user"],
+        args.debug_symbols)
     if missing and not args.allow_missing_symbols:
         raise ValueError("missing MySQL symbols: " + ", ".join(missing))
     available = [name for name in names if name not in missing]
@@ -167,6 +175,7 @@ def collect_run(args):
         "target": target,
         "binary": str(binary),
         "binary_sha256": sha256_file(binary),
+        "debug_symbols": args.debug_symbols,
         "kernel": platform.release(),
         "arguments": vars(args),
         "started_at_unix_ns": time.time_ns(),
@@ -195,8 +204,7 @@ def collect_run(args):
                     bpf.attach_uprobe(name=str(binary), addr=resolved[name],
                                       fn_name="enter_%d" % probe.id, pid=args.pid)
                     bpf.attach_uretprobe(name=str(binary), addr=resolved[name],
-                                        fn_name="leave_%d" % probe.id, pid=args.pid,
-                                        maxactive=128)
+                                        fn_name="leave_%d" % probe.id, pid=args.pid)
                 manifest["attached_probes"].append(name)
             except Exception as exc:
                 manifest["unavailable_probes"].append(name)
@@ -288,11 +296,13 @@ def parser():
     sub = parser.add_subparsers(dest="command", required=True)
     doctor = sub.add_parser("doctor", help="inspect MySQL symbols and probe plan")
     doctor.add_argument("--mysql-binary", default="/usr/sbin/mysqld")
+    doctor.add_argument("--debug-symbols")
     doctor.add_argument("--profile", choices=("boundary", "resident", "diagnostic", "full"),
                         default="diagnostic")
     collect = sub.add_parser("collect", help="attach to an explicit mysqld PID")
     collect.add_argument("--pid", type=int, required=True)
     collect.add_argument("--mysql-binary", default="/usr/sbin/mysqld")
+    collect.add_argument("--debug-symbols")
     collect.add_argument("--output", required=True)
     collect.add_argument("--profile", choices=("boundary", "resident", "diagnostic", "full"),
                          default="diagnostic")
@@ -310,7 +320,8 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     if args.command == "doctor":
-        print(json.dumps(inspect_mysql(args.mysql_binary, args.profile), indent=2))
+        print(json.dumps(inspect_mysql(args.mysql_binary, args.profile,
+                                       args.debug_symbols), indent=2))
     else:
         collect_run(args)
 
